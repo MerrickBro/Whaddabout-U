@@ -1,0 +1,73 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="-8pc6rlYCLAnft_pfiFD">
+    <mxGraphModel dx="1173" dy="673" grid="1" gridSize="10" guides="0" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="10" pageHeight="10" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="360" width="240" x="80" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="160" width="220" x="90" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="160" width="220" x="90" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-5" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontStyle=4" value="&lt;i&gt;&lt;b&gt;Them&lt;/b&gt;&lt;/i&gt;" vertex="1">
+          <mxGeometry height="20" width="220" x="90" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-6" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontStyle=4" value="&lt;i&gt;&lt;b&gt;You&lt;/b&gt;&lt;/i&gt;" vertex="1">
+          <mxGeometry height="20" width="220" x="90" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="100" width="240" x="80" y="520" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=cross-hatch;fillColor=light-dark(#FFFFFF,#737373);" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="90" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-9" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="360" width="100" x="360" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-10" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="100" width="240" x="80" y="-20" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-11" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="360" width="100" x="-60" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-12" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="360" width="240" x="500" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-22" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.25;exitDx=0;exitDy=0;defaultLabelBackgroundColor=page;curved=1;curveGeometry=1;" target="H1ohiB58sMJzcVGKKyUE-8">
+          <mxGeometry relative="1" x="0.0016" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-15" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;strokeColor=none;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;Speaker&lt;br&gt;&lt;/h1&gt;&lt;div&gt;Can be used to notify receiver of status updates&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="180" x="330" y="530" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-16" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=solid;fillColor=light-dark(#000000,#292929);gradientColor=none;" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="230" y="-10" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-17" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=solid;fillColor=light-dark(#000000,#292929);gradientColor=none;" value="" vertex="1">
+          <mxGeometry height="10" width="80" x="230" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-18" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=solid;fillColor=light-dark(#000000,#292929);gradientColor=none;" value="" vertex="1">
+          <mxGeometry height="10" width="80" x="370" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-19" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=solid;fillColor=light-dark(#000000,#292929);gradientColor=none;" value="" vertex="1">
+          <mxGeometry height="10" width="80" x="-50" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-20" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=solid;fillColor=light-dark(#000000,#292929);gradientColor=none;" value="" vertex="1">
+          <mxGeometry height="10" width="80" x="510" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-24" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.25;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;curved=1;curveGeometry=1;" target="H1ohiB58sMJzcVGKKyUE-17">
+          <mxGeometry relative="1" x="0.0092" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-23" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;strokeColor=none;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;Status LED&lt;/h1&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="180" x="360" y="-20" as="geometry" />
+        </mxCell>
+        <mxCell id="H1ohiB58sMJzcVGKKyUE-25" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;rounded=0;" value="MerrickBro 2026&amp;nbsp;" vertex="1">
+          <mxGeometry height="20" width="180" x="560" y="460" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
