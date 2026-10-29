@@ -70,6 +70,7 @@ body {
   height: var(--tab-h);
   padding: 0;
   border: 1px solid var(--line);
+  border-right: none;
   border-radius: 0;
   background: var(--body);
   cursor: pointer;
@@ -83,7 +84,7 @@ body {
   position: absolute;
   top: 6px;
   left: 6px;
-  right: 6px;
+  right: 5px;
   height: 3px;
   background: var(--accent);
   outline: 1px solid var(--panel);

@@ -7,7 +7,7 @@ export const DEVICE_FILL = 0.8;
 
 const TAB = { w: 26, h: 96 };
 const TAB_RAISE = 0.3;
-const EDGE_GAP = 12;
+const EDGE_GAP = { right: 0, bottom: 12 };
 const STAGE_ASPECT = 0.72;
 const SLIDE_MS = 420;
 const POLL_MS = 40;
@@ -137,8 +137,8 @@ export async function createDrawer(
     const w = stageW + TAB.w;
     const h = Math.max(stageH, tabBottom + TAB.h);
     await invoke('set_frame', {
-      x: Math.round(screen.right - EDGE_GAP - w),
-      y: Math.round(screen.bottom - EDGE_GAP - h),
+      x: Math.round(screen.right - EDGE_GAP.right - w),
+      y: Math.round(screen.bottom - EDGE_GAP.bottom - h),
       w,
       h,
     });
