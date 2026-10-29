@@ -4,12 +4,6 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="kizUoWezLARIJfnBoNwl-1" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;" target="H1ohiB58sMJzcVGKKyUE-9">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="kizUoWezLARIJfnBoNwl-3" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;" target="H1ohiB58sMJzcVGKKyUE-11">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
         <mxCell id="H1ohiB58sMJzcVGKKyUE-2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="360" width="240" x="80" y="120" as="geometry" />
         </mxCell>
@@ -25,17 +19,11 @@
         <mxCell id="H1ohiB58sMJzcVGKKyUE-6" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;fontStyle=4" value="&lt;i&gt;&lt;b&gt;You&lt;/b&gt;&lt;/i&gt;" vertex="1">
           <mxGeometry height="20" width="220" x="90" y="310" as="geometry" />
         </mxCell>
-        <mxCell id="kizUoWezLARIJfnBoNwl-4" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;" target="H1ohiB58sMJzcVGKKyUE-2">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
         <mxCell id="H1ohiB58sMJzcVGKKyUE-7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="100" width="240" x="80" y="520" as="geometry" />
         </mxCell>
         <mxCell id="H1ohiB58sMJzcVGKKyUE-8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillStyle=cross-hatch;fillColor=light-dark(#FFFFFF,#737373);glass=0;multiple=0;shadow=0;" value="" vertex="1">
           <mxGeometry height="80" width="80" x="90" y="530" as="geometry" />
-        </mxCell>
-        <mxCell id="kizUoWezLARIJfnBoNwl-2" edge="1" parent="1" source="H1ohiB58sMJzcVGKKyUE-9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;" target="H1ohiB58sMJzcVGKKyUE-12">
-          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="H1ohiB58sMJzcVGKKyUE-9" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="360" width="100" x="360" y="120" as="geometry" />
