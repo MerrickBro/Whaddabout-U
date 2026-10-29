@@ -15,7 +15,7 @@ The app starts collapsed as a slim tab in the bottom-right corner of the screen.
 | --- | --- |
 | Rotate | Drag anywhere that isn't a control |
 | Reset view | Double-click empty space, or `Home` / `0` |
-| Set your moods | Drag the bottom (green) sliders |
+| Set your moods | Drag the sliders in the "You" panel |
 | Update | Click the button on the right side, or `Enter` / `U` |
 | Mute | Click the button on the bottom |
 | Power | Click a position on the back switch (On / Low / Off) |
