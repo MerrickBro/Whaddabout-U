@@ -17,6 +17,7 @@ interface Hit {
 export interface DeviceActions {
   update(): void;
   acknowledge(): void;
+  pair(): void;
 }
 
 export interface Controls {
@@ -83,6 +84,7 @@ export function attachControls(
   function act(hit: Hit): void {
     if (hit.part === 'update') actions.update();
     if (hit.part === 'led') actions.acknowledge();
+    if (hit.part === 'info') actions.pair();
     if (hit.part === 'mute') {
       model.press('mute');
       state.muted = !state.muted;
@@ -100,6 +102,7 @@ export function attachControls(
     if (hit?.part === 'switch') return `Power: ${state.power === 'low' ? 'Low power' : state.power === 'on' ? 'On' : 'Off'}`;
     if (hit?.part === 'mute') return state.muted ? 'Sound off' : 'Sound on';
     if (hit?.part === 'update') return 'Send your moods';
+    if (hit?.part === 'info') return 'Connect to your partner';
     if (hit?.part === 'led' && state.unread) return 'New update - click to clear';
     return '';
   }
@@ -155,7 +158,7 @@ export function attachControls(
   });
 
   window.addEventListener('keydown', (e) => {
-    if (!isActive() || e.target instanceof HTMLButtonElement) return;
+    if (!isActive() || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
     if (e.key === 'Enter' || e.key === 'u' || e.key === 'U') actions.update();
     if (e.key === 'Home' || e.key === '0') home();
   });

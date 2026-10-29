@@ -80,17 +80,30 @@ export function grilleTexture(size: number): THREE.CanvasTexture {
 }
 
 // -= Info Panel =-
-export function infoTexture(size: number): THREE.CanvasTexture {
+export function infoTexture(size: number): { texture: THREE.CanvasTexture; draw(lines: string[]): void } {
   const [canvas, ctx] = canvasFor(size, size);
-  ctx.fillStyle = PALETTE.body;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = PALETTE.hatch;
-  ctx.lineWidth = canvas.width * 0.003;
-  hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
-  ctx.fillStyle = PALETTE.line;
-  ctx.font = `400 ${canvas.width * 0.055}px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('Info', canvas.width / 2, canvas.height / 2);
-  return toTexture(canvas);
+  const texture = toTexture(canvas);
+  const draw = (lines: string[]) => {
+    ctx.fillStyle = PALETTE.body;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = PALETTE.hatch;
+    ctx.lineWidth = canvas.width * 0.003;
+    hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lineH = canvas.width * 0.09;
+    const top = canvas.height / 2 - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((line, i) => {
+      const size = i === 0 ? 0.055 : 0.07;
+      ctx.font = `${i === 0 ? 400 : 700} ${canvas.width * size}px ${FONT}`;
+      const w = ctx.measureText(line).width + canvas.width * 0.04;
+      ctx.fillStyle = PALETTE.body;
+      ctx.fillRect(canvas.width / 2 - w / 2, top + i * lineH - lineH * 0.4, w, lineH * 0.8);
+      ctx.fillStyle = PALETTE.line;
+      ctx.fillText(line, canvas.width / 2, top + i * lineH);
+    });
+    texture.needsUpdate = true;
+  };
+  draw(['Info']);
+  return { texture, draw };
 }

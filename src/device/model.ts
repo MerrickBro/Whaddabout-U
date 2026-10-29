@@ -3,7 +3,8 @@ import { POWER_ORDER, STATS, state, type Bank, type Power } from './state';
 import { PALETTE, grilleTexture, infoTexture, label } from './textures';
 
 // --== TYPES ==--
-export type Part = 'slider' | 'update' | 'mute' | 'switch' | 'led';
+export type Part = 'slider' | 'update' | 'mute' | 'switch' | 'led' | 'info';
+export type Flash = 'sent' | 'error';
 
 export interface DeviceModel {
   root: THREE.Group;
@@ -11,7 +12,9 @@ export interface DeviceModel {
   sliderValueAt(bank: Bank, localY: number): number;
   powerAt(localY: number): Power;
   press(part: 'update' | 'mute'): void;
-  flash(): void;
+  flash(kind: Flash): void;
+  setInfo(lines: string[]): void;
+  setLinked(linked: boolean): void;
   update(dt: number): void;
 }
 
@@ -35,7 +38,7 @@ const SWITCH_Y: Record<Power, number> = { on: -0.75, low: -1.15, off: -1.55 };
 
 const LED_IDLE = new THREE.Color(PALETTE.lime);
 const LED_UNREAD = new THREE.Color('#ff9a2e');
-const LED_SENT = new THREE.Color('#ffffff');
+const LED_FLASH: Record<Flash, THREE.Color> = { sent: new THREE.Color('#ffffff'), error: new THREE.Color('#ff3b30') };
 const LED_DARK = new THREE.Color('#1c1c1c');
 const LED_LEVEL: Record<Power, number> = { on: 1, low: 0.3, off: 0 };
 
@@ -120,7 +123,7 @@ function buildBank(bank: Bank, knobs: THREE.Mesh[]): THREE.Group {
 }
 
 // -= Back Face =-
-function buildBack(): { group: THREE.Group; thumb: THREE.Mesh } {
+function buildBack(): { group: THREE.Group; thumb: THREE.Mesh; info: (lines: string[]) => void } {
   const group = new THREE.Group();
   const facing = (obj: THREE.Object3D, x: number, y: number) => {
     obj.rotation.y = Math.PI;
@@ -128,7 +131,8 @@ function buildBack(): { group: THREE.Group; thumb: THREE.Mesh } {
     group.add(obj);
   };
 
-  facing(plane(2.2, 2.2, new THREE.MeshStandardMaterial({ map: infoTexture(2.2), roughness: 0.9 })), 0, 0.6);
+  const info = infoTexture(2.2);
+  facing(tag(plane(2.2, 2.2, new THREE.MeshStandardMaterial({ map: info.texture, roughness: 0.9 })), 'info'), 0, 0.6);
   facing(label('MerrickBro 2026', 1.6, 0.13, { align: 'right' }), -0.33, -1.69);
   facing(plane(0.4, 1.1, mat.body), SWITCH_X, -1.15);
   facing(tag(plane(0.5, 1.16, mat.hidden, false), 'switch'), SWITCH_X, -1.15);
@@ -136,7 +140,7 @@ function buildBack(): { group: THREE.Group; thumb: THREE.Mesh } {
   const thumb = tag(box(0.4, 0.3, 0.06, mat.panel), 'switch');
   thumb.position.set(SWITCH_X, SWITCH_Y[state.power], -FRONT - 0.03);
   group.add(thumb);
-  return { group, thumb };
+  return { group, thumb, info: info.draw };
 }
 
 // -= Build =-
@@ -180,6 +184,9 @@ export function buildDevice(): DeviceModel {
   const pressed = { update: 0, mute: 0 };
   const color = new THREE.Color();
   let flashLeft = 0;
+  let flashKind: Flash = 'sent';
+  let linked = false;
+  let clock = 0;
 
   return {
     root,
@@ -200,8 +207,17 @@ export function buildDevice(): DeviceModel {
       pressed[part] = 0.14;
     },
 
-    flash() {
+    flash(kind) {
+      flashKind = kind;
       flashLeft = 0.75;
+    },
+
+    setInfo(lines) {
+      back.info(lines);
+    },
+
+    setLinked(next) {
+      linked = next;
     },
 
     update(dt) {
@@ -220,8 +236,10 @@ export function buildDevice(): DeviceModel {
 
       flashLeft = Math.max(0, flashLeft - dt);
       const blinking = flashLeft > 0 && state.power !== 'off' && flashLeft % 0.3 > 0.15;
-      const level = blinking ? 1 : LED_LEVEL[state.power];
-      color.copy(blinking ? LED_SENT : state.unread ? LED_UNREAD : LED_IDLE);
+      clock += dt;
+      const breathe = linked ? 1 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(clock * 2.2));
+      const level = blinking ? 1 : LED_LEVEL[state.power] * breathe;
+      color.copy(blinking ? LED_FLASH[flashKind] : state.unread ? LED_UNREAD : LED_IDLE);
       mat.band.color.copy(LED_DARK).lerp(color, level);
       glow.color.copy(color);
       glow.intensity = level * 1.2;

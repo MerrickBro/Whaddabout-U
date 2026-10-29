@@ -8,6 +8,7 @@ export interface DeviceState {
   power: Power;
   muted: boolean;
   unread: boolean;
+  themAt: string | null;
 }
 
 // --== VARIABLES ==--
@@ -24,6 +25,7 @@ export const state: DeviceState = {
   power: 'on',
   muted: false,
   unread: false,
+  themAt: null,
 };
 
 // -= Values =-
@@ -43,6 +45,7 @@ export function loadState(): void {
     if (POWER_ORDER.includes(saved.power)) state.power = saved.power;
     if (typeof saved.muted === 'boolean') state.muted = saved.muted;
     if (typeof saved.unread === 'boolean') state.unread = saved.unread;
+    if (typeof saved.themAt === 'string') state.themAt = saved.themAt;
   } catch {
     /* storage unavailable, keep defaults */
   }

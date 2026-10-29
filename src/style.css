@@ -150,3 +150,133 @@ body {
 .free #tab {
   display: none;
 }
+
+/* --== PAIRING PANEL ==-- */
+#pairing {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(82%, 300px);
+  box-sizing: border-box;
+  padding: 18px 16px 12px;
+  background: var(--body);
+  border: 1px solid var(--line);
+  color: var(--line);
+  font: 13px/1.4 Helvetica, 'Helvetica Neue', Arial, sans-serif;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#pairing[hidden] {
+  display: none;
+}
+
+#pairing h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-style: italic;
+  text-decoration: underline;
+}
+
+#pairing p {
+  margin: 8px 0;
+  color: #c8c8c8;
+}
+
+#pairing button,
+#pairing input {
+  font: inherit;
+  color: var(--line);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 7px 10px;
+}
+
+#pairing button {
+  cursor: pointer;
+  width: 100%;
+  margin-top: 6px;
+}
+
+#pairing button:hover:not(:disabled) {
+  background: #3a3a3a;
+}
+
+#pairing button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#pairing button.quiet {
+  background: transparent;
+  border-color: #6a6a6a;
+  color: #c8c8c8;
+}
+
+#pairing .row {
+  display: flex;
+  gap: 6px;
+}
+
+#pairing .row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--body);
+  text-align: center;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+
+#pairing .row button {
+  width: auto;
+  margin-top: 0;
+}
+
+#pairing input:focus,
+#pairing button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#pairing .or {
+  margin: 10px 0 6px;
+  color: #8a8a8a;
+}
+
+#pairing .code {
+  margin: 6px 0;
+  padding: 8px 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+#pairing .code.small {
+  font-size: 15px;
+  padding: 4px 0;
+}
+
+#pairing .close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: auto;
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  font-size: 20px;
+}
+
+#pairing .error {
+  min-height: 1em;
+  margin-top: 6px;
+  color: #ff8a80;
+}

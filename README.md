@@ -19,6 +19,7 @@ The app starts collapsed as a slim tab in the bottom-right corner of the screen.
 | Update | Click the button on the right side, or `Enter` / `U` |
 | Mute | Click the button on the bottom |
 | Power | Click a position on the back switch (On / Low / Off) |
+| Connect to your partner | Click the Info panel on the back |
 | Clear a new update | Press Update, or click the status LED |
 | Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or right-click the tab |
 
@@ -28,17 +29,28 @@ When your partner pushes an update, their sliders glide to the new values, the s
 | --- | --- | --- | --- |
 | On | Bright | Yes (unless muted) | Yes |
 | Low | Dim | No | Yes |
-| Off | Off | No | No |
+| Off | Off | No | Disconnected; catches up when switched back on |
 
 Everything is remembered between launches.
 
-## Testing with a fake partner
-Until the online connection is added, two copies of the device can talk to each other locally.
+## Connecting to your partner
+1. Both of you install and open the app.
+2. One person turns the device around, clicks the **Info** panel on the back, and picks **Create a pair code**.
+3. Send that 6-character code to your partner (text, chat, anything).
+4. Your partner clicks their Info panel, types the code and presses **Join**.
 
-- Desktop (`npm run tauri dev`): press `Ctrl+Shift+P` on the device to open a partner window.
+Both devices then show **Connected** on the Info panel. Each code can only be used by one partner, and unused codes expire after 7 days. To unpair, open the Info panel and press **Disconnect** twice; this disconnects both devices.
+
+While a device is not connected, its status LED slowly pulses and pressing Update opens the pairing panel.
+
+## How the connection works
+Updates go through a Supabase project (`supabase/migrations/` holds the schema). Each device gets a random secret when it pairs; the server only stores a hash of it. The tables can't be read directly, only through functions that check the device's secret, so the app's public key can't be used to read anyone's moods. A device checks for updates every 15 seconds and immediately when its partner pings it through Supabase Realtime.
+
+## Testing with a second device
+- Desktop (`npm run tauri dev`): press `Ctrl+Shift+P` on the device to open a second device window.
 - Browser (`npm run dev`): open `http://localhost:1420/?as=b` in a second tab next to `http://localhost:1420/`.
 
-Move the partner's bottom sliders and press its update button to see the notification on the main device.
+The second device has its own identity, so you can pair the two through the Info panel and send updates between them.
 
 ## Development
 Requires Node 20+, Rust, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
