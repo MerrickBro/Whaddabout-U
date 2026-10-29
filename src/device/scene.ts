@@ -21,11 +21,11 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.7;
+  scene.environmentIntensity = 0.3;
 
-  const key = new THREE.DirectionalLight('#fff6ea', 1.6);
+  const key = new THREE.DirectionalLight('#ffffff', 1.1);
   key.position.set(3, 5, 6);
-  scene.add(key, new THREE.AmbientLight('#ffffff', 0.25));
+  scene.add(key, new THREE.AmbientLight('#ffffff', 0.15));
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   const distance = SIZE.h / deviceFill / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));

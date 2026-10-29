@@ -41,8 +41,16 @@ async function readScreen(): Promise<Screen> {
   };
 }
 
+// -= Free Window =-
+function freeDrawer(app: HTMLElement): Drawer {
+  document.documentElement.classList.add('free');
+  app.classList.add('open');
+  return { open: true, visible: true, toggle: async () => {}, collapse: async () => {} };
+}
+
 // -= Create =-
-export async function createDrawer(app: HTMLElement, tab: HTMLButtonElement): Promise<Drawer> {
+export async function createDrawer(app: HTMLElement, tab: HTMLButtonElement, docked = true): Promise<Drawer> {
+  if (!docked) return freeDrawer(app);
   const root = document.documentElement.style;
   let open = false;
   let visible = false;

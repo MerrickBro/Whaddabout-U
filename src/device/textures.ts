@@ -1,9 +1,17 @@
 import * as THREE from 'three';
-import { STATS } from './state';
 
 // --== VARIABLES ==--
+export const PALETTE = {
+  body: '#121212',
+  panel: '#292929',
+  track: '#242424',
+  line: '#f0f0f0',
+  hatch: '#5c5c5c',
+  lime: '#ccff99',
+};
+
 const PX_PER_UNIT = 320;
-const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const FONT = 'Helvetica, "Helvetica Neue", Arial, sans-serif';
 
 interface LabelOptions {
   color?: string;
@@ -30,19 +38,29 @@ function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   return texture;
 }
 
+// -= Hatch Lines =-
+function hatch(ctx: CanvasRenderingContext2D, w: number, h: number, step: number, dir: 1 | -1): void {
+  ctx.beginPath();
+  for (let i = -h; i < w + h; i += step) {
+    ctx.moveTo(i, dir === 1 ? h : 0);
+    ctx.lineTo(i + h, dir === 1 ? 0 : h);
+  }
+  ctx.stroke();
+}
+
 // -= Label =-
 export function label(text: string, w: number, h: number, opts: LabelOptions = {}): THREE.Mesh {
   const [canvas, ctx] = canvasFor(w, h);
-  const size = canvas.height * (opts.scale ?? 0.7);
-  ctx.font = `${opts.italic ? 'italic ' : ''}${opts.weight ?? 600} ${size}px ${FONT}`;
-  ctx.fillStyle = opts.color ?? '#d8d8d8';
+  const size = canvas.height * (opts.scale ?? 0.72);
+  ctx.font = `${opts.italic ? 'italic ' : ''}${opts.weight ?? 400} ${size}px ${FONT}`;
+  ctx.fillStyle = opts.color ?? PALETTE.line;
   ctx.textAlign = opts.align ?? 'center';
   ctx.textBaseline = 'middle';
   const x = ctx.textAlign === 'left' ? 0 : ctx.textAlign === 'right' ? canvas.width : canvas.width / 2;
   ctx.fillText(text, x, canvas.height / 2);
   if (opts.underline) {
     const half = ctx.measureText(text).width / 2;
-    ctx.fillRect(x - half, canvas.height / 2 + size * 0.48, half * 2, Math.max(2, size * 0.07));
+    ctx.fillRect(x - half, canvas.height / 2 + size * 0.42, half * 2, Math.max(2, size * 0.08));
   }
   const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, toneMapped: false });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
@@ -51,55 +69,28 @@ export function label(text: string, w: number, h: number, opts: LabelOptions = {
 // -= Speaker Grille =-
 export function grilleTexture(size: number): THREE.CanvasTexture {
   const [canvas, ctx] = canvasFor(size, size);
-  ctx.fillStyle = '#26272b';
+  ctx.fillStyle = PALETTE.body;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#08080a';
-  const step = canvas.width / 9;
-  for (let row = 0; row < 9; row++) {
-    for (let col = 0; col < 9; col++) {
-      const dx = col - 4;
-      const dy = row - 4;
-      if (dx * dx + dy * dy > 18) continue;
-      ctx.beginPath();
-      ctx.arc((col + 0.5) * step, (row + 0.5) * step, step * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = canvas.width * 0.006;
+  const step = canvas.width / 3;
+  hatch(ctx, canvas.width, canvas.height, step, 1);
+  hatch(ctx, canvas.width, canvas.height, step, -1);
   return toTexture(canvas);
 }
 
-// -= Info Sticker =-
-export function infoTexture(w: number, h: number): THREE.CanvasTexture {
-  const [canvas, ctx] = canvasFor(w, h);
-  const u = canvas.width / 22;
-  ctx.fillStyle = '#f4f1ea';
+// -= Info Panel =-
+export function infoTexture(size: number): THREE.CanvasTexture {
+  const [canvas, ctx] = canvasFor(size, size);
+  ctx.fillStyle = PALETTE.body;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#2b2c30';
-  ctx.lineWidth = u * 0.12;
-  ctx.strokeRect(u * 0.5, u * 0.5, canvas.width - u, canvas.height - u);
-
-  ctx.fillStyle = '#1d1e22';
+  ctx.strokeStyle = PALETTE.hatch;
+  ctx.lineWidth = canvas.width * 0.003;
+  hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
+  ctx.fillStyle = PALETTE.line;
+  ctx.font = `400 ${canvas.width * 0.055}px ${FONT}`;
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `800 ${u * 1.7}px ${FONT}`;
-  ctx.fillText('WHADDABOUT-U', u * 1.5, u * 2.6);
-  ctx.font = `italic 500 ${u * 0.95}px ${FONT}`;
-  ctx.fillStyle = '#55565c';
-  ctx.fillText('a little box for two', u * 1.5, u * 4.3);
-
-  ctx.fillRect(u * 1.5, u * 5.6, canvas.width - u * 3, u * 0.08);
-
-  ctx.font = `600 ${u * 0.9}px ${FONT}`;
-  ctx.fillStyle = '#1d1e22';
-  STATS.forEach((stat, i) => ctx.fillText(`${i + 1}   ${stat}`, u * 1.5, u * (7.2 + i * 1.45)));
-
-  ctx.fillRect(u * 1.5, u * 14.6, canvas.width - u * 3, u * 0.08);
-  ctx.font = `500 ${u * 0.85}px ${FONT}`;
-  ctx.fillStyle = '#55565c';
-  ctx.fillText('Top bank: them', u * 1.5, u * 16);
-  ctx.fillText('Bottom bank: you', u * 1.5, u * 17.3);
-  ctx.fillText('Push the side button to update', u * 1.5, u * 18.6);
-  ctx.font = `700 ${u * 0.85}px ${FONT}`;
-  ctx.fillStyle = '#1d1e22';
-  ctx.fillText('PAIR CODE   - - - - - -', u * 1.5, u * 20.2);
+  ctx.fillText('Info', canvas.width / 2, canvas.height / 2);
   return toTexture(canvas);
 }

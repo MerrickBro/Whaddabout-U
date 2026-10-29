@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DeviceModel, Part } from './model';
-import { POWER_ORDER, saveState, state, type Bank } from './state';
+import { POWER_ORDER, commit, state, type Bank } from './state';
 
 // --== VARIABLES ==--
 const HOME = { yaw: -0.38, pitch: 0.16 };
@@ -14,6 +14,11 @@ interface Hit {
   local: THREE.Vector3;
 }
 
+export interface DeviceActions {
+  update(): void;
+  acknowledge(): void;
+}
+
 export interface Controls {
   update(dt: number): void;
   home(): void;
@@ -24,6 +29,7 @@ export function attachControls(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   model: DeviceModel,
+  actions: DeviceActions,
   isActive: () => boolean,
 ): Controls {
   const raycaster = new THREE.Raycaster();
@@ -64,24 +70,28 @@ export function attachControls(
   }
 
   // -= Actions =-
-  function pressUpdate(): void {
-    model.press('update');
-    if (state.power !== 'off') model.flash();
-    saveState();
-  }
-
   function act(hit: Hit): void {
-    if (hit.part === 'update') pressUpdate();
+    if (hit.part === 'update') actions.update();
+    if (hit.part === 'led') actions.acknowledge();
     if (hit.part === 'mute') {
       model.press('mute');
       state.muted = !state.muted;
-      saveState();
+      commit();
     }
     if (hit.part === 'switch') {
       const chosen = model.powerAt(hit.local.y);
       state.power = chosen === state.power ? POWER_ORDER[(POWER_ORDER.indexOf(chosen) + 1) % POWER_ORDER.length] : chosen;
-      saveState();
+      commit();
     }
+  }
+
+  // -= Tooltip =-
+  function describe(hit: Hit | null): string {
+    if (hit?.part === 'switch') return `Power: ${state.power === 'low' ? 'Low power' : state.power === 'on' ? 'On' : 'Off'}`;
+    if (hit?.part === 'mute') return state.muted ? 'Sound off' : 'Sound on';
+    if (hit?.part === 'update') return 'Send your moods';
+    if (hit?.part === 'led' && state.unread) return 'New update - click to clear';
+    return '';
   }
 
   // --== EVENTS ==--
@@ -104,7 +114,9 @@ export function attachControls(
 
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) {
-      canvas.style.cursor = pick(e)?.part ? 'pointer' : 'grab';
+      const hit = pick(e);
+      canvas.style.cursor = hit?.part ? 'pointer' : 'grab';
+      canvas.title = describe(hit);
       return;
     }
     if (drag.mode === 'slider') return dragSlider(e);
@@ -120,7 +132,7 @@ export function attachControls(
 
   const release = (e: PointerEvent) => {
     if (!drag) return;
-    if (drag.mode === 'slider') saveState();
+    if (drag.mode === 'slider') commit();
     if (drag.mode === 'rotate' && e.timeStamp - drag.t > 80) view.vYaw = view.vPitch = 0;
     drag = null;
     canvas.style.cursor = 'grab';
@@ -134,7 +146,7 @@ export function attachControls(
 
   window.addEventListener('keydown', (e) => {
     if (!isActive() || e.target instanceof HTMLButtonElement) return;
-    if (e.key === 'Enter' || e.key === 'u' || e.key === 'U') pressUpdate();
+    if (e.key === 'Enter' || e.key === 'u' || e.key === 'U') actions.update();
     if (e.key === 'Home' || e.key === '0') home();
   });
 
