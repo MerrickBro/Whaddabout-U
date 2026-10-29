@@ -3,6 +3,9 @@ A software created to connect others via their emotions/statuses.
 
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
+## Download (Windows)
+Grab the installer from [`installer/Whaddabout-U_0.2.0_x64-setup.exe`](installer/Whaddabout-U_0.2.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
 - [three.js](https://threejs.org) for the rotatable 3D device
