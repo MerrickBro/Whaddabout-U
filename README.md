@@ -9,7 +9,7 @@ A desktop version of the Whaddabout-U box: two banks of five mood sliders (their
 - Vite + TypeScript for the frontend
 
 ## Using it
-The app starts collapsed as a slim tab in the bottom-right corner of the screen. Click the tab to slide the device out (about 40% of the screen height); click it again or press `Esc` to tuck it away.
+The app starts collapsed as a slim tab in the bottom-right corner of the screen. Click the tab to slide the device out (about 40% of the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else around them go through to your desktop.
 
 | Action | How |
 | --- | --- |

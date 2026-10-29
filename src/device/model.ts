@@ -54,7 +54,9 @@ const mat = {
 
 // -= Helpers =-
 function outlined(mesh: THREE.Mesh): THREE.Mesh {
-  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), mat.line));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), mat.line);
+  edges.raycast = () => {};
+  mesh.add(edges);
   return mesh;
 }
 

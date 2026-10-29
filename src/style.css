@@ -5,9 +5,10 @@
   --stage-w: 360px;
   --stage-h: 500px;
   --slide-ms: 420ms;
-  --tab-bg: rgba(18, 18, 18, 0.96);
-  --tab-bg-hover: rgba(41, 41, 41, 0.98);
-  --tab-border: rgba(240, 240, 240, 0.85);
+  --tab-bottom: 0px;
+  --body: #121212;
+  --panel: #292929;
+  --line: #f0f0f0;
   --accent: #ccff99;
   --unread: #ff9a2e;
   --free-bg: #161616;
@@ -30,7 +31,7 @@ body {
   right: 0;
   bottom: 0;
   width: calc(var(--stage-w) + var(--tab-w));
-  height: max(var(--stage-h), var(--tab-h));
+  height: max(var(--stage-h), calc(var(--tab-bottom) + var(--tab-h)));
 }
 
 #stage {
@@ -64,21 +65,32 @@ body {
 #tab {
   position: absolute;
   right: 0;
-  bottom: 0;
+  bottom: var(--tab-bottom);
   width: var(--tab-w);
   height: var(--tab-h);
   padding: 0;
-  border: 1px solid var(--tab-border);
-  border-radius: 4px;
-  background: var(--tab-bg);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--body);
   cursor: pointer;
   display: grid;
   place-items: center;
   transition: background 120ms ease;
 }
 
+#tab::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  height: 3px;
+  background: var(--accent);
+  outline: 1px solid var(--panel);
+}
+
 #tab:hover {
-  background: var(--tab-bg-hover);
+  background: var(--panel);
 }
 
 #tab:focus-visible {
@@ -90,8 +102,8 @@ body {
   width: 12px;
   height: 24px;
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.2;
+  stroke: var(--line);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   transition: transform var(--slide-ms) ease;
@@ -102,8 +114,11 @@ body {
 }
 
 #app.unread #tab {
-  border-color: var(--unread);
   animation: nudge 1.6s ease-in-out infinite;
+}
+
+#app.unread #tab::before {
+  background: var(--unread);
 }
 
 #app.unread #tab svg {

@@ -1,14 +1,16 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { currentMonitor, getCurrentWindow, primaryMonitor } from '@tauri-apps/api/window';
+import { currentMonitor, cursorPosition, getCurrentWindow, primaryMonitor } from '@tauri-apps/api/window';
 
 // --== VARIABLES ==--
 export const DEVICE_SCREEN_RATIO = 0.4;
 export const DEVICE_FILL = 0.8;
 
 const TAB = { w: 26, h: 96 };
+const TAB_RAISE = 0.3;
 const EDGE_GAP = 12;
 const STAGE_ASPECT = 0.72;
 const SLIDE_MS = 420;
+const POLL_MS = 40;
 
 export interface Drawer {
   readonly open: boolean;
@@ -22,6 +24,8 @@ interface Screen {
   right: number;
   bottom: number;
 }
+
+type HitTest = (clientX: number, clientY: number) => boolean;
 
 // -= Helpers =-
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -41,6 +45,27 @@ async function readScreen(): Promise<Screen> {
   };
 }
 
+// -= Click Through =-
+function clickThrough(isSolid: HitTest): void {
+  const win = getCurrentWindow();
+  let ignoring = false;
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const [cursor, origin, sf] = await Promise.all([cursorPosition(), win.innerPosition(), win.scaleFactor()]);
+      const solid = isSolid((cursor.x - origin.x) / sf, (cursor.y - origin.y) / sf);
+      if (solid === ignoring) {
+        ignoring = !solid;
+        await win.setIgnoreCursorEvents(ignoring);
+      }
+    } finally {
+      busy = false;
+    }
+  }, POLL_MS);
+}
+
 // -= Free Window =-
 function freeDrawer(app: HTMLElement): Drawer {
   document.documentElement.classList.add('free');
@@ -49,42 +74,41 @@ function freeDrawer(app: HTMLElement): Drawer {
 }
 
 // -= Create =-
-export async function createDrawer(app: HTMLElement, tab: HTMLButtonElement, docked = true): Promise<Drawer> {
+export async function createDrawer(
+  app: HTMLElement,
+  tab: HTMLButtonElement,
+  hitsDevice: HitTest,
+  docked = true,
+): Promise<Drawer> {
   if (!docked) return freeDrawer(app);
   const root = document.documentElement.style;
   let open = false;
   let visible = false;
   let busy = false;
-  let size = { w: TAB.w, h: TAB.h };
-
-  root.setProperty('--tab-w', `${TAB.w}px`);
-  root.setProperty('--tab-h', `${TAB.h}px`);
-  root.setProperty('--slide-ms', `${SLIDE_MS}ms`);
 
   // -= Layout =-
-  async function layout(): Promise<Screen> {
-    const screen = await readScreen();
-    const stageH = Math.round((screen.height * DEVICE_SCREEN_RATIO) / DEVICE_FILL);
-    const stageW = Math.round(stageH * STAGE_ASPECT);
-    root.setProperty('--stage-w', `${stageW}px`);
-    root.setProperty('--stage-h', `${stageH}px`);
-    size = { w: stageW + TAB.w, h: Math.max(stageH, TAB.h) };
-    return screen;
-  }
+  const screen = await readScreen();
+  const stageH = Math.round((screen.height * DEVICE_SCREEN_RATIO) / DEVICE_FILL);
+  const stageW = Math.round(stageH * STAGE_ASPECT);
+  const tabBottom = Math.round(stageH * TAB_RAISE - TAB.h / 2);
+  root.setProperty('--tab-w', `${TAB.w}px`);
+  root.setProperty('--tab-h', `${TAB.h}px`);
+  root.setProperty('--tab-bottom', `${tabBottom}px`);
+  root.setProperty('--slide-ms', `${SLIDE_MS}ms`);
+  root.setProperty('--stage-w', `${stageW}px`);
+  root.setProperty('--stage-h', `${stageH}px`);
 
-  // -= Window Frame =-
-  async function frame(expanded: boolean, screen: Screen): Promise<void> {
-    if (!isTauri()) return;
-    const w = expanded ? size.w : TAB.w;
-    const h = expanded ? size.h : TAB.h;
-    const x = Math.round(screen.right - EDGE_GAP - w);
-    const y = Math.round(screen.bottom - EDGE_GAP - h);
-    await invoke('set_frame', { x, y, w, h });
-  }
+  // -= Solid Areas =-
+  const isSolid: HitTest = (x, y) => {
+    const r = tab.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+    return open && hitsDevice(x, y);
+  };
 
-  // -= Expand =-
-  async function expand(): Promise<void> {
-    await frame(true, await layout());
+  // -= Toggle =-
+  async function toggle(): Promise<void> {
+    if (busy) return;
+    if (open) return collapse();
     visible = true;
     await nextFrame();
     app.classList.add('open');
@@ -101,16 +125,6 @@ export async function createDrawer(app: HTMLElement, tab: HTMLButtonElement, doc
     tab.setAttribute('aria-label', 'Open device');
     await wait(SLIDE_MS);
     visible = false;
-    await frame(false, await readScreen());
-    busy = false;
-  }
-
-  // -= Toggle =-
-  async function toggle(): Promise<void> {
-    if (busy) return;
-    if (open) return collapse();
-    busy = true;
-    await expand();
     busy = false;
   }
 
@@ -119,8 +133,18 @@ export async function createDrawer(app: HTMLElement, tab: HTMLButtonElement, doc
     if (e.key === 'Escape') void collapse();
   });
 
-  await frame(false, await layout());
-  if (isTauri()) await getCurrentWindow().show();
+  if (isTauri()) {
+    const w = stageW + TAB.w;
+    const h = Math.max(stageH, tabBottom + TAB.h);
+    await invoke('set_frame', {
+      x: Math.round(screen.right - EDGE_GAP - w),
+      y: Math.round(screen.bottom - EDGE_GAP - h),
+      w,
+      h,
+    });
+    clickThrough(isSolid);
+    await getCurrentWindow().show();
+  }
 
   return {
     get open() {

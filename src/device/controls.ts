@@ -22,6 +22,7 @@ export interface DeviceActions {
 export interface Controls {
   update(dt: number): void;
   home(): void;
+  hits(clientX: number, clientY: number): boolean;
 }
 
 // -= Attach =-
@@ -39,10 +40,19 @@ export function attachControls(
   let drag: { mode: 'rotate' | 'slider'; bank?: Bank; index?: number; x: number; y: number; t: number } | null = null;
 
   // -= Ray =-
-  function aim(e: PointerEvent | MouseEvent): void {
+  function aim(e: { clientX: number; clientY: number }): void {
     const rect = canvas.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
+  }
+
+  // -= Hits =-
+  function hits(clientX: number, clientY: number): boolean {
+    if (drag) return true;
+    const rect = canvas.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return false;
+    aim({ clientX, clientY });
+    return raycaster.intersectObject(model.root, true).length > 0;
   }
 
   // -= Pick =-
@@ -174,5 +184,5 @@ export function attachControls(
     model.root.rotation.set(view.pitch, view.yaw, 0);
   }
 
-  return { update, home };
+  return { update, home, hits };
 }

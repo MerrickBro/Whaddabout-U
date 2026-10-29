@@ -2,7 +2,7 @@ import './style.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { doubleBeep, primeAudio } from './audio';
-import { attachControls, type DeviceActions } from './device/controls';
+import { attachControls, type Controls, type DeviceActions } from './device/controls';
 import { buildDevice } from './device/model';
 import { createStage } from './device/scene';
 import { SELF, cleanValues, commit, loadState, state, subscribe } from './device/state';
@@ -39,7 +39,8 @@ async function main(): Promise<void> {
   stage.scene.add(device.root);
 
   const link = createLocalLink(SELF);
-  const drawer = await createDrawer(app, tab, !IS_PARTNER);
+  let controls: Controls | null = null;
+  const drawer = await createDrawer(app, tab, (x, y) => controls?.hits(x, y) ?? false, !IS_PARTNER);
 
   const actions: DeviceActions = {
     update() {
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
       commit();
     },
   };
-  const controls = attachControls(canvas, stage.camera, device, actions, () => drawer.open);
+  controls = attachControls(canvas, stage.camera, device, actions, () => drawer.open);
 
   link.onUpdate((msg) => {
     const values = cleanValues(msg.values);
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     if (drawer.visible) {
-      controls.update(dt);
+      controls?.update(dt);
       device.update(dt);
       stage.render();
     }

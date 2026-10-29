@@ -5,8 +5,10 @@ use tauri::{LogicalPosition, LogicalSize, WebviewWindow};
 // -= Set Frame =-
 #[tauri::command]
 fn set_frame(window: WebviewWindow, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    window.set_resizable(true).map_err(|e| e.to_string())?;
     window.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
     window.set_position(LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    window.set_resizable(false).map_err(|e| e.to_string())?;
     Ok(())
 }
 
