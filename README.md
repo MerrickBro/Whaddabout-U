@@ -20,6 +20,7 @@ The app starts collapsed as a slim tab in the bottom-right corner of the screen.
 | Mute | Click the button on the bottom |
 | Power | Click a position on the back switch (On / Low / Off) |
 | Clear a new update | Press Update, or click the status LED |
+| Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or right-click the tab |
 
 When your partner pushes an update, their sliders glide to the new values, the status LED turns orange and the device plays a short double beep. If the device is tucked away, the tab glows orange instead.
 

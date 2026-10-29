@@ -10,13 +10,19 @@ fn set_frame(window: WebviewWindow, x: f64, y: f64, w: f64, h: f64) -> Result<()
     Ok(())
 }
 
+// -= Quit =-
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
 // --== APP ==--
 
 // -= Run =-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_frame])
+        .invoke_handler(tauri::generate_handler![set_frame, quit])
         .run(tauri::generate_context!())
         .expect("error while running Whaddabout-U");
 }

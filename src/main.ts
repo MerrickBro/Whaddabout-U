@@ -1,5 +1,5 @@
 import './style.css';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { doubleBeep, primeAudio } from './audio';
 import { attachControls, type DeviceActions } from './device/controls';
@@ -24,6 +24,11 @@ async function openPartner(): Promise<void> {
   const existing = await WebviewWindow.getByLabel('partner');
   if (existing) return existing.setFocus();
   new WebviewWindow('partner', { url: 'index.html?as=b', title: 'Whaddabout-U (partner)', width: 420, height: 600 });
+}
+
+// -= Quit =-
+function quit(): void {
+  if (isTauri()) void invoke('quit');
 }
 
 // -= Main =-
@@ -67,6 +72,13 @@ async function main(): Promise<void> {
   syncTab();
 
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, primeAudio, { capture: true });
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'q') quit();
+  });
+  tab.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    quit();
+  });
   if (import.meta.env.DEV && !IS_PARTNER) {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'p') void openPartner();
