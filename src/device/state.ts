@@ -4,6 +4,11 @@ export type Power = 'on' | 'low' | 'off';
 export type Led = 'idle' | 'incoming' | 'outgoing' | 'crossed' | 'both';
 export type Side = 'left' | 'right';
 
+export interface AmbientSettings {
+  enabled: boolean;
+  intensity: number;
+}
+
 export interface QuietHours {
   enabled: boolean;
   start: string;
@@ -28,6 +33,7 @@ export interface DeviceState {
   quiet: QuietHours;
   tabSide: Side;
   tabLift: number | null;
+  ambient: AmbientSettings;
 }
 
 // --== VARIABLES ==--
@@ -58,6 +64,7 @@ export const state: DeviceState = {
   quiet: { enabled: false, start: '22:00', end: '07:00' },
   tabSide: 'right',
   tabLift: null,
+  ambient: { enabled: false, intensity: 0.8 },
 };
 
 // -= Values =-
@@ -132,6 +139,10 @@ export function loadState(): void {
       if (q && typeof q.enabled === 'boolean' && TIME.test(q.start) && TIME.test(q.end)) state.quiet = q;
       if (saved.tabSide === 'left' || saved.tabSide === 'right') state.tabSide = saved.tabSide;
       if (typeof saved.tabLift === 'number' && Number.isFinite(saved.tabLift)) state.tabLift = saved.tabLift;
+      const amb = saved.ambient;
+      if (amb && typeof amb.enabled === 'boolean' && Number.isFinite(amb.intensity)) {
+        state.ambient = { enabled: amb.enabled, intensity: Math.min(1, Math.max(0.1, amb.intensity)) };
+      }
       for (const k of ['incomingAt', 'themAt', 'sentAt', 'seenAt', 'heardAt', 'pokeSeenAt'] as const) {
         if (typeof saved[k] === 'string') state[k] = saved[k];
       }

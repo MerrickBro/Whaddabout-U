@@ -46,6 +46,21 @@ export function openSettings(panel: Panel, actions: SettingsActions): void {
     el('div', { className: 'row' }, el('label', {}, 'From', start), el('label', {}, 'to', end)),
   );
 
+  const ambientOn = el('input', { type: 'checkbox', checked: state.ambient.enabled });
+  const ambientLevel = el('input', { type: 'range', min: '10', max: '100', value: String(Math.round(state.ambient.intensity * 100)) });
+  const saveAmbient = () => {
+    state.ambient = { enabled: ambientOn.checked, intensity: Number(ambientLevel.value) / 100 };
+    commit();
+  };
+  ambientOn.addEventListener('change', saveAmbient);
+  ambientLevel.addEventListener('input', saveAmbient);
+  body.append(
+    el('h3', {}, 'Ambient lighting'),
+    el('p', {}, 'Glows in the colour of the screen around the device, or lights it with a soft white lamp when the screen is dark. It samples the screen a little over once a second while the device is open, so leave it off to save resources.'),
+    el('label', { className: 'check' }, ambientOn, 'Use ambient lighting'),
+    el('label', { className: 'range' }, 'Strength', ambientLevel),
+  );
+
   const presets = el('div', { className: 'presets' });
   for (const preset of KEY_PRESETS) {
     const button = el('button', { title: preset.keys.join(', ') }, preset.name);

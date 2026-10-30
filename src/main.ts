@@ -7,6 +7,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { doubleBeep, failSound, primeAudio, tick } from './audio';
+import { createAmbient, type AmbientSample } from './device/ambient';
 import { attachControls, type Controls, type DeviceActions } from './device/controls';
 import { LED_COLORS, buildDevice } from './device/model';
 import { createStage } from './device/scene';
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
   const stage = createStage(canvas, DEVICE_FILL);
   const device = buildDevice();
   stage.scene.add(device.root);
+  const ambient = createAmbient(stage.scene);
 
   const link = createLink(SELF);
   const stageEl = document.getElementById('stage')!;
@@ -345,6 +347,22 @@ async function main(): Promise<void> {
   sync();
   setInterval(sync, 30000);
 
+  // --== AMBIENT LIGHT ==--
+  let sampling = false;
+  const ambientLevel = () => {
+    const power = effectivePower();
+    if (!state.ambient.enabled || power === 'off') return 0;
+    return state.ambient.intensity * (power === 'low' ? 0.4 : 1);
+  };
+  const syncSampling = () => {
+    const want = isTauri() && !IS_PARTNER && drawer.visible && ambientLevel() > 0;
+    if (want === sampling) return;
+    sampling = want;
+    void invoke('set_ambient', { enabled: want }).catch(() => {});
+  };
+  if (isTauri() && !IS_PARTNER) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
+  if (import.meta.env.DEV) Object.assign(window, { __ambient: (s: AmbientSample) => ambient.setSample(s) });
+
   // --== TRAY & HOTKEY ==--
   if (isTauri() && !IS_PARTNER) {
     void listen<string>('tray', ({ payload }) => {
@@ -384,9 +402,11 @@ async function main(): Promise<void> {
   const loop = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
+    syncSampling();
     if (drawer.visible) {
       controls?.update(dt);
       device.update(dt);
+      ambient.update(dt, ambientLevel());
       stage.render();
     }
     requestAnimationFrame(loop);

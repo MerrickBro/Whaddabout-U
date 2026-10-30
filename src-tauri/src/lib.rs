@@ -1,4 +1,8 @@
+mod ambient;
+
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow, Wry};
@@ -44,6 +48,12 @@ fn sync_tray(app: AppHandle, muted: bool, power: String, quiet: bool) -> Result<
     set(&items.power_off, power == "off")?;
     set(&items.quiet, quiet)?;
     set(&items.autostart, app.autolaunch().is_enabled().unwrap_or(false))
+}
+
+// -= Set Ambient =-
+#[tauri::command]
+fn set_ambient(app: AppHandle, enabled: bool) {
+    app.state::<ambient::Ambient>().0.store(enabled, Ordering::Relaxed);
 }
 
 // -= Quit =-
@@ -145,13 +155,16 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle();
             enable_autostart_once(handle);
+            let ambient_on = Arc::new(AtomicBool::new(false));
+            ambient::spawn(handle.clone(), ambient_on.clone());
+            handle.manage(ambient::Ambient(ambient_on));
             build_tray(handle)?;
             if let Err(e) = handle.global_shortcut().register(toggle) {
                 eprintln!("could not register Ctrl+Alt+W: {e}");
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_frame, move_to, sync_tray, quit])
+        .invoke_handler(tauri::generate_handler![set_frame, move_to, sync_tray, set_ambient, quit])
         .run(tauri::generate_context!())
         .expect("error while running Whaddabout-U");
 }

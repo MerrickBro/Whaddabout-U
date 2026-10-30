@@ -426,3 +426,14 @@ body {
   white-space: pre;
   line-height: 1.45;
 }
+
+.panel label.range {
+  display: flex;
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.panel input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
