@@ -63,7 +63,7 @@ export function label(text: string, w: number, h: number, opts: LabelOptions = {
     const half = ctx.measureText(text).width / 2;
     ctx.fillRect(x - half, canvas.height / 2 + size * 0.42, half * 2, Math.max(2, size * 0.08));
   }
-  const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, toneMapped: false });
+  const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, depthWrite: false, toneMapped: false });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
 }
 
@@ -103,7 +103,7 @@ export function dynamicLabel(
     texture.needsUpdate = true;
   };
   set('');
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: !background, toneMapped: false });
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: !background, depthWrite: !!background, toneMapped: false });
   return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), material), set };
 }
 

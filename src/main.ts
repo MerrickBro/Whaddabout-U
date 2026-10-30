@@ -89,11 +89,11 @@ const audible = () => effectivePower() === 'on' && !state.muted;
 function timeAgo(at: string | null): string {
   if (!at) return '';
   const minutes = Math.floor((Date.now() - Date.parse(at)) / 60000);
-  if (minutes < 1) return 'sent just now';
-  if (minutes < 60) return `sent ${minutes}m ago`;
+  if (minutes < 1) return 'SENT JUST NOW';
+  if (minutes < 60) return `SENT ${minutes}M AGO`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `sent ${hours}h ago`;
-  return `sent ${Math.floor(hours / 24)}d ago`;
+  if (hours < 24) return `SENT ${hours}H AGO`;
+  return `SENT ${Math.floor(hours / 24)}D AGO`;
 }
 
 // -= Quit =-

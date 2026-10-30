@@ -49,8 +49,10 @@ const TOP = SIZE.h / 2;
 const LEFT = -SIZE.w / 2;
 const PLATE_DEPTH = 0.1;
 const PLATE_Z = FRONT + PLATE_DEPTH;
-const KNOB_DEPTH = 0.08;
-const KNOB_Z = PLATE_Z + 0.004 + KNOB_DEPTH / 2;
+const PLATE = { w: 2.2, h: 1.6, wellW: 2.0, wellH: 1.2 };
+const FLOOR_Z = FRONT + 0.012;
+const KNOB_DEPTH = 0.06;
+const KNOB_Z = FLOOR_Z + 0.004 + KNOB_DEPTH / 2;
 const SLIDER_X = [-0.85, -0.425, 0, 0.425, 0.85];
 const TRAVEL = 1.0;
 const NOTCH = { inner: 0.16, outer: 0.2 };
@@ -121,6 +123,49 @@ function approach(current: number, target: number, rate: number, dt: number): nu
 
 const syncY = (step: number) => SYNC.y - SYNC.h / 2 + SYNC.pad + (step / (SYNC_STEPS - 1)) * (SYNC.h - SYNC.pad * 2);
 
+// -= Plate Frame =-
+function plateFrame(y: number): THREE.Group {
+  const group = new THREE.Group();
+  const rim = (PLATE.w - PLATE.wellW) / 2;
+  const band = (PLATE.h - PLATE.wellH) / 2;
+  const z = FRONT + PLATE_DEPTH / 2;
+  const pieces: [number, number, number, number][] = [
+    [PLATE.w, band, 0, y + PLATE.wellH / 2 + band / 2],
+    [PLATE.w, band, 0, y - PLATE.wellH / 2 - band / 2],
+    [rim, PLATE.wellH, -PLATE.wellW / 2 - rim / 2, y],
+    [rim, PLATE.wellH, PLATE.wellW / 2 + rim / 2, y],
+  ];
+  for (const [w, h, x, py] of pieces) {
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, PLATE_DEPTH), mat.panel);
+    piece.position.set(x, py, z);
+    group.add(piece);
+  }
+
+  const outer = new THREE.EdgesGeometry(new THREE.BoxGeometry(PLATE.w, PLATE.h, PLATE_DEPTH));
+  outer.translate(0, y, z);
+  const wx = PLATE.wellW / 2;
+  const wy = PLATE.wellH / 2;
+  const corners = [
+    [-wx, -wy],
+    [wx, -wy],
+    [wx, wy],
+    [-wx, wy],
+  ];
+  const well: number[] = [];
+  corners.forEach(([cx, cy], i) => {
+    const [nx, ny] = corners[(i + 1) % 4];
+    for (const lz of [PLATE_Z, FLOOR_Z]) well.push(cx, y + cy, lz, nx, y + ny, lz);
+    well.push(cx, y + cy, PLATE_Z, cx, y + cy, FLOOR_Z);
+  });
+  const wellGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(well, 3));
+  for (const geometry of [outer, wellGeometry]) {
+    const lines = new THREE.LineSegments(geometry, mat.line);
+    lines.raycast = () => {};
+    group.add(lines);
+  }
+  return group;
+}
+
 // -= Slider Bank =-
 function buildBank(
   bank: Bank,
@@ -131,21 +176,19 @@ function buildBank(
   const group = new THREE.Group();
   const y = BANK_Y[bank];
 
-  const plate = box(2.2, 1.6, PLATE_DEPTH, mat.panel);
-  plate.position.set(0, y, FRONT + PLATE_DEPTH / 2);
-  group.add(plate);
+  group.add(plateFrame(y));
 
-  const area = plane(2.0, 1.2, mat.body);
-  area.position.set(0, y, PLATE_Z + 0.001);
-  group.add(area);
+  const floor = plane(PLATE.wellW, PLATE.wellH, mat.body, false);
+  floor.position.set(0, y, FLOOR_Z);
+  group.add(floor);
 
-  const title = label(bank === 'them' ? 'Them' : 'You', 1.2, 0.16, { italic: true, underline: true, weight: 700 });
+  const title = label(bank === 'them' ? 'Them' : 'You', 0.7, 0.16, { italic: true, underline: true, weight: 700 });
   title.position.set(0, y + 0.71, PLATE_Z + 0.002);
   group.add(title);
 
   if (bank === 'them') {
-    const ago = dynamicLabel(0.6, 0.11, null, 0.75);
-    ago.mesh.position.set(0.72, y + 0.71, PLATE_Z + 0.002);
+    const ago = dynamicLabel(0.66, 0.11, null, 0.75);
+    ago.mesh.position.set(0.74, y + 0.71, PLATE_Z + 0.002);
     lastSent.push(ago.set);
     group.add(ago.mesh);
   }
@@ -171,13 +214,13 @@ function buildBank(
   }
   const notchGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(notches, 3));
   const notchLines = new THREE.LineSegments(notchGeometry, mat.notch);
-  notchLines.position.z = PLATE_Z + 0.003;
+  notchLines.position.z = FLOOR_Z + 0.002;
   notchLines.raycast = () => {};
   group.add(notchLines);
 
   SLIDER_X.forEach((x, i) => {
-    const track = plane(0.1, 1.2, mat.track);
-    track.position.set(x, y, PLATE_Z + 0.002);
+    const track = plane(0.1, PLATE.wellH, mat.track);
+    track.position.set(x, y, FLOOR_Z + 0.001);
     group.add(track);
 
     const knob = box(0.3, 0.2, KNOB_DEPTH, mat.body);
