@@ -1,3 +1,7 @@
+import '@fontsource/exo/400.css';
+import '@fontsource/exo/400-italic.css';
+import '@fontsource/exo/700.css';
+import '@fontsource/exo/700-italic.css';
 import './style.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -19,7 +23,7 @@ import {
   state,
   subscribe,
 } from './device/state';
-import type { GuideLine } from './device/textures';
+import { FONT_FAMILY, type GuideLine } from './device/textures';
 import { createDrawer, DEVICE_FILL } from './drawer';
 import { createLink, type Link } from './link/link';
 import { createPrompt } from './prompt';
@@ -80,6 +84,11 @@ function quit(): void {
 async function main(): Promise<void> {
   loadState();
   commit();
+  await Promise.all(
+    ['400', 'italic 400', '700', 'italic 700'].map((style) =>
+      document.fonts.load(`${style} 16px "${FONT_FAMILY}"`).catch(() => []),
+    ),
+  );
   const stage = createStage(canvas, DEVICE_FILL);
   const device = buildDevice();
   stage.scene.add(device.root);

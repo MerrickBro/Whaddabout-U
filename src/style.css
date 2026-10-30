@@ -159,7 +159,7 @@ body {
   background: var(--body);
   border: 1px solid var(--line);
   color: var(--line);
-  font: 13px/1.4 Helvetica, 'Helvetica Neue', Arial, sans-serif;
+  font: 13px/1.4 'Exo', Helvetica, Arial, sans-serif;
   text-align: center;
   user-select: text;
   -webkit-user-select: text;

@@ -7,6 +7,7 @@ import {
   guideTexture,
   keyTableTexture,
   label,
+  iconMesh,
   syncFaceTexture,
   type GuideLine,
 } from './textures';
@@ -220,6 +221,9 @@ function buildBack() {
   facing(label('MerrickBro 2026', 1.6, 0.13, { align: 'right' }), -0.33, -1.69);
   facing(plane(0.4, 1.1, mat.body), SWITCH_X, -1.15);
   facing(tag(plane(0.5, 1.16, mat.hidden, false), 'switch'), SWITCH_X, -1.15);
+  facing(iconMesh('power-on', 0.2), SWITCH_X - 0.32, SWITCH_Y.on);
+  facing(iconMesh('power-low', 0.2), SWITCH_X - 0.32, SWITCH_Y.low);
+  facing(iconMesh('power-off', 0.2), SWITCH_X - 0.32, SWITCH_Y.off);
 
   const thumb = tag(box(0.4, 0.3, 0.06, mat.panel), 'switch');
   thumb.position.set(SWITCH_X, SWITCH_Y[state.power], -FRONT - 0.03);
@@ -251,6 +255,12 @@ export function buildDevice(): DeviceModel {
   buttons.receive.position.set(SIDE_BUTTON.x, BUTTON_Y.receive, SIDE_BUTTON.z);
   buttons.send.position.set(SIDE_BUTTON.x, BUTTON_Y.send, SIDE_BUTTON.z);
   root.add(buttons.receive, buttons.send);
+  for (const part of ['receive', 'send'] as const) {
+    const icon = iconMesh(part, 0.28);
+    icon.rotation.y = Math.PI / 2;
+    icon.position.set(SIZE.w / 2 + 0.002, BUTTON_Y[part], 0.15);
+    root.add(icon);
+  }
 
   const grille = plane(0.8, 0.8, new THREE.MeshStandardMaterial({ map: grilleTexture(0.8), roughness: 0.9 }));
   grille.rotation.x = Math.PI / 2;
@@ -263,6 +273,10 @@ export function buildDevice(): DeviceModel {
   indicator.position.y = -0.011;
   mute.add(indicator);
   mute.position.set(-0.1, MUTE_Y, 0);
+  const speaker = iconMesh('speaker', 0.26);
+  speaker.rotation.x = Math.PI / 2;
+  speaker.position.set(0.24, -TOP - 0.002, 0);
+  root.add(speaker);
   root.add(mute);
 
   const left = buildLeft();

@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download (Windows)
-Grab the installer from [`installer/Whaddabout-U_0.3.2_x64-setup.exe`](installer/Whaddabout-U_0.3.2_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+Grab the installer from [`installer/Whaddabout-U_0.3.3_x64-setup.exe`](installer/Whaddabout-U_0.3.3_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
@@ -12,7 +12,7 @@ Grab the installer from [`installer/Whaddabout-U_0.3.2_x64-setup.exe`](installer
 - Vite + TypeScript for the frontend
 
 ## Using it
-The app starts collapsed as a slim tab on the right edge of the screen. Click the tab to slide the device out (about 40% of the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else go through to your desktop.
+The app starts collapsed as a slim tab on the right edge of the screen. Click the tab to slide the device out (about half the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else go through to your desktop.
 
 | Where | What |
 | --- | --- |

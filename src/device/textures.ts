@@ -11,7 +11,8 @@ export const PALETTE = {
 };
 
 const PX_PER_UNIT = 320;
-const FONT = 'Helvetica, "Helvetica Neue", Arial, sans-serif';
+export const FONT_FAMILY = 'Exo';
+const FONT = `"${FONT_FAMILY}", Helvetica, Arial, sans-serif`;
 
 interface LabelOptions {
   color?: string;
@@ -205,4 +206,80 @@ export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw
     texture.needsUpdate = true;
   };
   return { texture, draw };
+}
+
+// -= Icon =-
+export type IconKind = 'receive' | 'send' | 'speaker' | 'power-on' | 'power-low' | 'power-off';
+
+export function iconMesh(kind: IconKind, size: number): THREE.Mesh {
+  const [canvas, ctx] = canvasFor(size, size);
+  const s = canvas.width;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.fillStyle = PALETTE.line;
+  ctx.lineWidth = s * 0.07;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const c = s / 2;
+  const r = s * 0.3;
+  ctx.beginPath();
+  if (kind === 'receive') {
+    const end = Math.PI * 1.65;
+    ctx.arc(c, c, r, Math.PI * 0.15, end);
+    ctx.stroke();
+    const ex = c + r * Math.cos(end);
+    const ey = c + r * Math.sin(end);
+    ctx.beginPath();
+    ctx.moveTo(ex - s * 0.15, ey - s * 0.02);
+    ctx.lineTo(ex + s * 0.02, ey + s * 0.01);
+    ctx.lineTo(ex + s * 0.01, ey - s * 0.17);
+    ctx.stroke();
+  }
+  if (kind === 'send') {
+    ctx.moveTo(s * 0.12, s * 0.48);
+    ctx.lineTo(s * 0.88, s * 0.16);
+    ctx.lineTo(s * 0.62, s * 0.86);
+    ctx.lineTo(s * 0.46, s * 0.58);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(s * 0.46, s * 0.58);
+    ctx.lineTo(s * 0.88, s * 0.16);
+    ctx.stroke();
+  }
+  if (kind === 'speaker') {
+    ctx.moveTo(s * 0.14, s * 0.4);
+    ctx.lineTo(s * 0.3, s * 0.4);
+    ctx.lineTo(s * 0.5, s * 0.22);
+    ctx.lineTo(s * 0.5, s * 0.78);
+    ctx.lineTo(s * 0.3, s * 0.6);
+    ctx.lineTo(s * 0.14, s * 0.6);
+    ctx.closePath();
+    ctx.stroke();
+    for (const wave of [0.14, 0.26]) {
+      ctx.beginPath();
+      ctx.arc(s * 0.5, c, s * wave, -Math.PI / 4, Math.PI / 4);
+      ctx.stroke();
+    }
+  }
+  if (kind === 'power-on') {
+    ctx.arc(c, c, r, -Math.PI * 0.32, Math.PI * 1.32);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(c, c - r * 1.2);
+    ctx.lineTo(c, c - r * 0.1);
+    ctx.stroke();
+  }
+  if (kind === 'power-low') {
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c, c, r, Math.PI / 2, Math.PI * 1.5);
+    ctx.fill();
+  }
+  if (kind === 'power-off') {
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, toneMapped: false });
+  return new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
 }

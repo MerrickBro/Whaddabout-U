@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { currentMonitor, cursorPosition, getCurrentWindow, primaryMonitor } from '@tauri-apps/api/window';
 
 // --== VARIABLES ==--
-export const DEVICE_SCREEN_RATIO = 0.4;
+export const DEVICE_SCREEN_RATIO = 0.48;
 export const DEVICE_FILL = 0.8;
 
 const TAB = { w: 26, h: 96 };
