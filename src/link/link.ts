@@ -17,7 +17,7 @@ export interface Snapshot {
 export interface Link {
   readonly status: LinkStatus;
   readonly online: boolean;
-  sync(preset: string, knobs: string): Promise<SyncResult>;
+  sync(preset: string, knobs: string, windowMs: number): Promise<SyncResult>;
   leave(): Promise<void>;
   send(values: number[]): Promise<string | null>;
   receive(at: string): Promise<boolean>;
@@ -37,8 +37,7 @@ interface Identity {
 const SUPABASE_URL = 'https://xvhukcmeygqdykuvmqti.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_DXN4F8vQJSFhDuhaZHv81g_veAEi1qq';
 const POLL_MS = 15000;
-const SYNC_POLL_MS = 1000;
-const SYNC_TIMEOUT_MS = 12000;
+const SYNC_POLL_MS = 250;
 
 // -= Helpers =-
 function newSecret(): string {
@@ -158,20 +157,22 @@ export function createLink(self: string): Link {
       return online;
     },
 
-    async sync(preset, knobs) {
+    async sync(preset, knobs, windowMs) {
+      const deadline = Date.now() + windowMs;
       const secret = newSecret();
       const first = await client.rpc('whaddabout_sync', { p_secret: secret, p_preset: preset, p_knobs: knobs });
       if (first.error) return 'offline';
       if (first.data.device) return linked(first.data.device, secret, first.data.channel);
-      const started = Date.now();
-      while (Date.now() - started < SYNC_TIMEOUT_MS) {
+      const request = { p_request: first.data.request, p_secret: secret };
+      while (Date.now() + SYNC_POLL_MS < deadline) {
         await wait(SYNC_POLL_MS);
-        const { data, error } = await client.rpc('whaddabout_sync_poll', { p_request: first.data.request, p_secret: secret });
-        if (error) continue;
-        if (data.device) return linked(data.device, secret, data.channel);
-        if (data.expired) break;
+        const { data, error } = await client.rpc('whaddabout_sync_poll', request);
+        if (!error && data.device) return linked(data.device, secret, data.channel);
       }
-      return 'no-match';
+      await wait(Math.max(0, deadline - Date.now()));
+      const { data, error } = await client.rpc('whaddabout_sync_cancel', request);
+      if (error) return 'offline';
+      return data.device ? linked(data.device, secret, data.channel) : 'no-match';
     },
 
     async leave() {

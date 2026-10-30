@@ -1,6 +1,6 @@
 [package]
 name = "whaddabout-u"
-version = "0.3.1"
+version = "0.3.2"
 description = "A little box for two"
 authors = ["MerrickBro"]
 edition = "2021"

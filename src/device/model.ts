@@ -51,6 +51,7 @@ const KNOB_DEPTH = 0.08;
 const KNOB_Z = PLATE_Z + 0.004 + KNOB_DEPTH / 2;
 const SLIDER_X = [-0.85, -0.425, 0, 0.425, 0.85];
 const TRAVEL = 1.0;
+const NOTCH = { inner: 0.16, outer: 0.2 };
 const BANK_Y: Record<Bank, number> = { them: 0.9, you: -0.9 };
 const LED = { x: 0.7, size: 0.8, band: 0.05, cap: 0.05 };
 const SIDE_BUTTON = { x: SIZE.w / 2 + 0.05, z: -0.25, h: 1.18 };
@@ -81,6 +82,7 @@ const mat = {
   indicator: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   hidden: new THREE.MeshBasicMaterial({ visible: false }),
   line: new THREE.LineBasicMaterial({ color: PALETTE.line }),
+  notch: new THREE.LineBasicMaterial({ color: '#9a9a9a' }),
 };
 
 // -= Helpers =-
@@ -131,6 +133,19 @@ function buildBank(bank: Bank, knobs: THREE.Mesh[]): THREE.Group {
   const stats = label(STATS.join(' - '), 2.1, 0.12, { scale: 0.8 });
   stats.position.set(0, y - 0.7, PLATE_Z + 0.002);
   group.add(stats);
+
+  const notches: number[] = [];
+  for (const x of SLIDER_X) {
+    for (let s = 0; s < SYNC_STEPS; s++) {
+      const ny = y + (s / (SYNC_STEPS - 1) - 0.5) * TRAVEL;
+      notches.push(x - NOTCH.outer, ny, 0, x - NOTCH.inner, ny, 0, x + NOTCH.inner, ny, 0, x + NOTCH.outer, ny, 0);
+    }
+  }
+  const notchGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(notches, 3));
+  const notchLines = new THREE.LineSegments(notchGeometry, mat.notch);
+  notchLines.position.z = PLATE_Z + 0.003;
+  notchLines.raycast = () => {};
+  group.add(notchLines);
 
   SLIDER_X.forEach((x, i) => {
     const track = plane(0.1, 1.2, mat.track);

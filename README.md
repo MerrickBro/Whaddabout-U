@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download (Windows)
-Grab the installer from [`installer/Whaddabout-U_0.3.1_x64-setup.exe`](installer/Whaddabout-U_0.3.1_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+Grab the installer from [`installer/Whaddabout-U_0.3.2_x64-setup.exe`](installer/Whaddabout-U_0.3.2_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
@@ -36,9 +36,9 @@ The app starts collapsed as a slim tab on the right edge of the screen. Click th
 Every device is given its own pattern when it's first started: the five diamonds on its left side, each sitting on one of 8 notches.
 
 1. Look at your partner's diamonds (a photo or video call works) and set your **You** sliders to the same heights, while they set theirs to match your diamonds.
-2. Both press **CONNECT** at the same time. It counts down 3, 2, 1, then shows **LINKED** or **NO MATCH**.
+2. Both press **CONNECT** within the same 3 seconds. It counts down 3, 2, 1 while it looks for your partner, then shows **LINKED**, or **NO MATCH** with a fail sound.
 
-Each slider counts as one of 8 steps, so it only needs to be close to the diamond's height.
+Both slider banks have 8 notches matching the diamond heights; line each knob up with the notch your partner's diamond sits on.
 
 Hold **CONNECT** for 3 seconds to disconnect; this unpairs both devices. While not connected, the status LED slowly pulses.
 

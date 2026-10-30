@@ -1,7 +1,7 @@
 import './style.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { doubleBeep, primeAudio, tick } from './audio';
+import { doubleBeep, failSound, primeAudio, tick } from './audio';
 import { attachControls, type Controls, type DeviceActions } from './device/controls';
 import { LED_COLORS, buildDevice } from './device/model';
 import { createStage } from './device/scene';
@@ -32,7 +32,7 @@ const IS_PARTNER = SELF === 'b';
 const COUNTDOWN = 3;
 const HOLD_TO_LEAVE_MS = 3000;
 
-type ConnectPhase = 'idle' | 'countdown' | 'syncing' | 'holding' | 'result';
+type ConnectPhase = 'idle' | 'syncing' | 'holding' | 'result';
 
 // -= Partner Window =-
 async function openPartner(): Promise<void> {
@@ -67,6 +67,9 @@ function guideLines(link: Link): GuideLine[] {
     { text: 'You sent over their update', size: 0.66, swatch: LED_COLORS.both },
   ];
 }
+
+// -= Audible =-
+const audible = () => state.power === 'on' && !state.muted;
 
 // -= Quit =-
 function quit(): void {
@@ -104,25 +107,28 @@ async function main(): Promise<void> {
 
   // -= Countdown =-
   function countdown(left: number): void {
-    if (left === 0) {
-      phase = 'syncing';
-      device.setConnectLabel('SYNCING');
-      tick(true);
-      void link.sync(state.preset, sliderPattern()).then((result) => {
-        if (result === 'linked') {
-          doubleBeep();
-          device.flash('sent');
-          showResult('LINKED');
-        } else {
-          device.flash('error');
-          showResult(result === 'offline' ? 'OFFLINE' : 'NO MATCH');
-        }
-      });
-      return;
-    }
+    if (phase !== 'syncing' || left === 0) return;
     device.setConnectLabel(String(left));
-    tick();
+    if (audible()) tick();
     connectTimer = setTimeout(() => countdown(left - 1), 1000);
+  }
+
+  // -= Sync =-
+  function startSync(): void {
+    phase = 'syncing';
+    countdown(COUNTDOWN);
+    void link.sync(state.preset, sliderPattern(), COUNTDOWN * 1000).then((result) => {
+      if (connectTimer) clearTimeout(connectTimer);
+      if (result === 'linked') {
+        if (audible()) doubleBeep();
+        device.flash('sent');
+        showResult('LINKED');
+      } else {
+        if (audible()) failSound();
+        device.flash('error');
+        showResult(result === 'offline' ? 'OFFLINE' : 'NO MATCH');
+      }
+    });
   }
 
   // -= Hold To Leave =-
@@ -130,7 +136,7 @@ async function main(): Promise<void> {
     if (left === 0) {
       device.release('connect');
       void link.leave().then(() => {
-        tick(true);
+        if (audible()) tick(true);
         showResult('UNLINKED');
       });
       return;
@@ -181,7 +187,7 @@ async function main(): Promise<void> {
     },
 
     connectDown() {
-      if (state.power === 'off' || phase === 'countdown' || phase === 'syncing') return;
+      if (state.power === 'off' || phase === 'syncing') return;
       if (connectTimer) clearTimeout(connectTimer);
       if (link.status === 'paired') {
         phase = 'holding';
@@ -190,8 +196,7 @@ async function main(): Promise<void> {
         return;
       }
       device.press('connect');
-      phase = 'countdown';
-      countdown(COUNTDOWN);
+      startSync();
     },
 
     connectUp() {

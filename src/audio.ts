@@ -40,6 +40,15 @@ export function doubleBeep(): void {
   tone(ctx, start + BEEP_GAP);
 }
 
+// -= Fail =-
+export function failSound(): void {
+  primeAudio();
+  if (!ctx) return;
+  const start = ctx.currentTime + 0.02;
+  tone(ctx, start, 520, 0.16);
+  tone(ctx, start + 0.2, 330, 0.32);
+}
+
 // -= Tick =-
 export function tick(high = false): void {
   primeAudio();
