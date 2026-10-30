@@ -18,7 +18,6 @@ export interface DeviceActions {
   send(): void;
   receive(): void;
   editKey(row: number): void;
-  syncChanged(): void;
   connectDown(): void;
   connectUp(): void;
   describeConnect(): string;
@@ -42,7 +41,7 @@ export function attachControls(
   const pointer = new THREE.Vector2();
   const inverse = new THREE.Matrix4();
   const view = { yaw: HOME.yaw, pitch: HOME.pitch, vYaw: 0, vPitch: 0, homing: false };
-  let drag: { mode: 'rotate' | 'slider' | 'sync' | 'connect'; bank?: Bank; index?: number; x: number; y: number; t: number } | null = null;
+  let drag: { mode: 'rotate' | 'slider' | 'connect'; bank?: Bank; index?: number; x: number; y: number; t: number } | null = null;
 
   // -= Ray =-
   function aim(e: { clientX: number; clientY: number }): void {
@@ -89,17 +88,6 @@ export function attachControls(
     state[drag.bank][drag.index] = model.sliderValueAt(drag.bank, ray.origin.y + ray.direction.y * t);
   }
 
-  // -= Sync Drag =-
-  function dragSync(e: PointerEvent): void {
-    if (drag?.index === undefined) return;
-    const ray = localRay(e);
-    if (Math.abs(ray.direction.x) < 0.08) return;
-    const t = (model.syncPlaneX - ray.origin.x) / ray.direction.x;
-    const step = model.syncValueAt(ray.origin.y + ray.direction.y * t);
-    if (step === state.sync[drag.index]) return;
-    state.sync[drag.index] = step;
-    actions.syncChanged();
-  }
 
   // -= Actions =-
   function act(hit: Hit): void {
@@ -128,7 +116,7 @@ export function attachControls(
     if (hit?.part === 'send') return 'Send your moods';
     if (hit?.part === 'receive') return "Receive your partner's moods";
     if (hit?.part === 'connect') return actions.describeConnect();
-    if (hit?.part === 'sync') return 'Sync knob: set to your partner\'s pattern';
+    if (hit?.part === 'pattern') return "This device's pattern: your partner sets their You sliders to match it";
     if (hit?.part === 'key') return 'Click a row to name that slider';
     return '';
   }
@@ -142,13 +130,10 @@ export function attachControls(
     if (hit?.part === 'slider') {
       drag = { mode: 'slider', bank: hit.data.bank as Bank, index: hit.data.index as number, x: e.clientX, y: e.clientY, t: e.timeStamp };
       dragSlider(e);
-    } else if (hit?.part === 'sync') {
-      drag = { mode: 'sync', index: hit.data.index as number, x: e.clientX, y: e.clientY, t: e.timeStamp };
-      dragSync(e);
     } else if (hit?.part === 'connect') {
       drag = { mode: 'connect', x: e.clientX, y: e.clientY, t: e.timeStamp };
       actions.connectDown();
-    } else if (hit?.part) {
+    } else if (hit?.part && hit.part !== 'pattern') {
       act(hit);
     } else {
       drag = { mode: 'rotate', x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -165,7 +150,6 @@ export function attachControls(
       return;
     }
     if (drag.mode === 'slider') return dragSlider(e);
-    if (drag.mode === 'sync') return dragSync(e);
     if (drag.mode === 'connect') return;
     const dYaw = (e.clientX - drag.x) * ROTATE_SPEED;
     const dPitch = (e.clientY - drag.y) * ROTATE_SPEED;
@@ -179,7 +163,7 @@ export function attachControls(
 
   const release = (e: PointerEvent) => {
     if (!drag) return;
-    if (drag.mode === 'slider' || drag.mode === 'sync') commit();
+    if (drag.mode === 'slider') commit();
     if (drag.mode === 'connect') actions.connectUp();
     if (drag.mode === 'rotate' && e.timeStamp - drag.t > 80) view.vYaw = view.vPitch = 0;
     drag = null;

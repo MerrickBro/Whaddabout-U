@@ -8,7 +8,6 @@ export interface DeviceState {
   them: number[];
   power: Power;
   muted: boolean;
-  sync: number[];
   preset: string;
   yourKey: string[];
   theirKey: string[];
@@ -35,7 +34,6 @@ export const state: DeviceState = {
   them: STATS.map(() => 50),
   power: 'on',
   muted: false,
-  sync: STATS.map(() => 0),
   preset: '',
   yourKey: STATS.map(() => ''),
   theirKey: STATS.map(() => ''),
@@ -70,6 +68,11 @@ function newPreset(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(STATS.length)), (b) => b % SYNC_STEPS).join('');
 }
 
+// -= Slider Pattern =-
+export function sliderPattern(): string {
+  return state.you.map((v) => Math.round((v / 100) * (SYNC_STEPS - 1))).join('');
+}
+
 // -= LED =-
 export function ledState(): Led {
   const incoming = !!state.incoming && isNewer(state.incomingAt, state.themAt);
@@ -90,9 +93,6 @@ export function loadState(): void {
       state.incoming = cleanValues(saved.incoming);
       if (POWER_ORDER.includes(saved.power)) state.power = saved.power;
       if (typeof saved.muted === 'boolean') state.muted = saved.muted;
-      if (Array.isArray(saved.sync) && saved.sync.length === STATS.length) {
-        state.sync = saved.sync.map((v: unknown) => Math.min(SYNC_STEPS - 1, Math.max(0, Math.round(Number(v)) || 0)));
-      }
       if (typeof saved.preset === 'string' && /^[0-7]{5}$/.test(saved.preset)) state.preset = saved.preset;
       state.yourKey = cleanKey(saved.yourKey) ?? state.yourKey;
       state.theirKey = cleanKey(saved.theirKey) ?? state.theirKey;

@@ -12,16 +12,14 @@ import {
 } from './textures';
 
 // --== TYPES ==--
-export type Part = 'slider' | 'sync' | 'send' | 'receive' | 'connect' | 'key' | 'mute' | 'switch';
+export type Part = 'slider' | 'pattern' | 'send' | 'receive' | 'connect' | 'key' | 'mute' | 'switch';
 export type Pressable = 'send' | 'receive' | 'mute' | 'connect';
 export type Flash = 'sent' | 'error' | 'crossed';
 
 export interface DeviceModel {
   root: THREE.Group;
   knobPlaneZ: number;
-  syncPlaneX: number;
   sliderValueAt(bank: Bank, localY: number): number;
-  syncValueAt(localY: number): number;
   keyRowAt(localY: number): number;
   powerAt(localY: number): Power;
   press(part: Pressable, hold?: boolean): void;
@@ -176,13 +174,12 @@ function buildLeft() {
   const face = new THREE.MeshBasicMaterial({ map: syncFaceTexture(1, SYNC.h, 5, SYNC_STEPS), transparent: true, toneMapped: false });
   facing(plane(1, SYNC.h, face, false), 0, SYNC.y);
 
-  const diamonds = SYNC.z.map((z, i) => {
-    facing(tag(plane(0.2, SYNC.h, mat.hidden, false), 'sync', { index: i }), z, SYNC.y, 0.001);
-    const diamond = tag(box(0.04, 0.09, 0.09, mat.body), 'sync', { index: i });
+  facing(tag(plane(1, SYNC.h, mat.hidden, false), 'pattern'), 0, SYNC.y, 0.001);
+  SYNC.z.forEach((z, i) => {
+    const diamond = tag(box(0.04, 0.09, 0.09, mat.body), 'pattern');
     diamond.rotation.x = Math.PI / 4;
-    diamond.position.set(LEFT - 0.02, syncY(state.sync[i]), z);
+    diamond.position.set(LEFT - 0.02, syncY(Number(state.preset[i] ?? 0)), z);
     group.add(diamond);
-    return diamond;
   });
 
   const yours = keyTableTexture(KEY_TABLE.w, KEY_TABLE.h, 'Your Key');
@@ -191,7 +188,7 @@ function buildLeft() {
   facing(tag(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(yours.texture), false), 'key'), 0, KEY_TABLE.yours);
   facing(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(theirs.texture), false), 0, KEY_TABLE.theirs);
 
-  return { group, connect, connectLabel, diamonds, yours, theirs };
+  return { group, connect, connectLabel, yours, theirs };
 }
 
 // -= Back Face =-
@@ -269,16 +266,10 @@ export function buildDevice(): DeviceModel {
   return {
     root,
     knobPlaneZ: KNOB_Z,
-    syncPlaneX: LEFT - 0.02,
 
     sliderValueAt(bank, localY) {
       const value = ((localY - BANK_Y[bank]) / TRAVEL + 0.5) * 100;
       return Math.round(THREE.MathUtils.clamp(value, 0, 100));
-    },
-
-    syncValueAt(localY) {
-      const step = ((localY - syncY(0)) / (syncY(SYNC_STEPS - 1) - syncY(0))) * (SYNC_STEPS - 1);
-      return Math.round(THREE.MathUtils.clamp(step, 0, SYNC_STEPS - 1));
     },
 
     keyRowAt(localY) {
@@ -332,7 +323,6 @@ export function buildDevice(): DeviceModel {
           knob.position.y = approach(knob.position.y, target, bank === 'you' ? 30 : 5, dt);
         });
       }
-      left.diamonds.forEach((d, i) => (d.position.y = approach(d.position.y, syncY(state.sync[i]), 30, dt)));
 
       for (const part of Object.keys(pressed) as Pressable[]) pressed[part] = Math.max(0, pressed[part] - dt);
       for (const part of ['send', 'receive'] as const) {

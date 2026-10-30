@@ -15,6 +15,7 @@ import {
   latest,
   ledState,
   loadState,
+  sliderPattern,
   state,
   subscribe,
 } from './device/state';
@@ -46,18 +47,15 @@ async function openPartner(): Promise<void> {
 
 // -= Guide =-
 function guideLines(link: Link): GuideLine[] {
-  const pattern = state.preset.split('').map((d) => Number(d) + 1).join('  ');
   const status = link.status === 'unpaired' ? 'Not connected' : link.online ? 'Connected' : 'Offline';
   return [
     { text: 'GUIDE', size: 1.1, bold: true },
     { text: `Status: ${status}`, bold: true },
-    { text: '' , size: 0.3 },
-    { text: 'Your sync pattern', size: 0.7 },
-    { text: pattern, size: 1.4, bold: true },
     { text: '', size: 0.3 },
-    { text: 'To connect, set the left knobs to your', size: 0.66 },
-    { text: "partner's pattern while they set theirs to", size: 0.66 },
-    { text: 'yours, then both press CONNECT together.', size: 0.66 },
+    { text: 'To connect, set your You sliders to match', size: 0.66 },
+    { text: "the diamonds on your partner's left side", size: 0.66 },
+    { text: 'while they match yours, then both press', size: 0.66 },
+    { text: 'CONNECT at the same time.', size: 0.66 },
     { text: 'Hold CONNECT for 3 seconds to disconnect.', size: 0.66 },
     { text: '', size: 0.3 },
     { text: 'Right side: Receive (top), Send (bottom)', size: 0.66 },
@@ -110,7 +108,7 @@ async function main(): Promise<void> {
       phase = 'syncing';
       device.setConnectLabel('SYNCING');
       tick(true);
-      void link.sync(state.preset, state.sync.join('')).then((result) => {
+      void link.sync(state.preset, sliderPattern()).then((result) => {
         if (result === 'linked') {
           doubleBeep();
           device.flash('sent');
@@ -182,10 +180,6 @@ async function main(): Promise<void> {
       });
     },
 
-    syncChanged() {
-      tick();
-    },
-
     connectDown() {
       if (state.power === 'off' || phase === 'countdown' || phase === 'syncing') return;
       if (connectTimer) clearTimeout(connectTimer);
@@ -208,7 +202,7 @@ async function main(): Promise<void> {
     },
 
     describeConnect() {
-      return link.status === 'paired' ? 'Hold for 3 seconds to disconnect' : "Press together with your partner after matching each other's pattern";
+      return link.status === 'paired' ? 'Hold for 3 seconds to disconnect' : "Press together with your partner once your You sliders match their pattern";
     },
   };
   controls = attachControls(canvas, stage.camera, device, actions, () => drawer.open);
