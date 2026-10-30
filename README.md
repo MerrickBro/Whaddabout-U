@@ -3,8 +3,12 @@ A software created to connect others via their emotions/statuses.
 
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
-## Download (Windows)
-Grab the installer from [`installer/Whaddabout-U_0.3.4_x64-setup.exe`](installer/Whaddabout-U_0.3.4_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+## Download
+**Windows:** grab [`installer/Whaddabout-U_0.4.0_x64-setup.exe`](installer/Whaddabout-U_0.4.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+
+**Windows (portable) and macOS:** every push to `main` builds both in GitHub Actions. Open the repo's **Actions** tab, pick the latest **Build installers** run, and download `whaddabout-u-windows` (installer, `.msi` and a single portable `.exe`) or `whaddabout-u-macos` (`.dmg`). The Mac build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
+
+The app starts with your computer (toggle it in the tray menu).
 
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
@@ -12,14 +16,14 @@ Grab the installer from [`installer/Whaddabout-U_0.3.4_x64-setup.exe`](installer
 - Vite + TypeScript for the frontend
 
 ## Using it
-The app starts collapsed as a slim tab on the right edge of the screen. Click the tab to slide the device out (about half the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else go through to your desktop.
+The app starts collapsed as a slim tab on the edge of the screen. Click the tab, or press **Ctrl+Alt+W** from anywhere, to slide the device out (about half the screen height); do it again or press `Esc` to tuck it away. Drag the tab up or down to move it, or across the screen to dock it on the other edge. Only the tab and the device catch the mouse; clicks anywhere else go through to your desktop.
 
 | Where | What |
 | --- | --- |
 | Front | **Them** sliders (your partner's last received moods) and **You** sliders (yours) |
 | Right side | **Receive** button (top), **Send** button (bottom) |
 | Left side | **CONNECT** button, this device's pattern (five diamonds), **Your Key** and **Their Key** tables |
-| Top | Status LED |
+| Top | Status LED (tap it to poke your partner) |
 | Bottom | Speaker and mute button |
 | Back | Guide/Info and the On / Low / Off switch |
 
@@ -29,8 +33,17 @@ The app starts collapsed as a slim tab on the right edge of the screen. Click th
 | Reset view | Double-click empty space, or `Home` / `0` |
 | Send your moods | Send button, or `Enter` / `S` |
 | Receive theirs | Receive button, or `R` |
-| Name your sliders | Click a row in Your Key (up to 12 characters). The first three letters, in capitals, appear under that slider on the front, and under your partner's Them sliders |
-| Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or right-click the tab |
+| Name your sliders | Click a row in Your Key (up to 12 characters), or pick a preset in Settings. The first three letters, in capitals, appear under that slider on the front, and under your partner's Them sliders |
+| Exact values | Hover any slider to see its full name and value |
+| Poke | Tap the status LED: your partner gets a soft beep and a pink pulse, without changing any sliders |
+| Mood history | `H`, or **Mood history** in the tray menu: a chart per slider for the last 7 or 30 days |
+| Settings | Right-click the tab, `,`, or **Settings** in the tray menu: quiet hours and key presets |
+| Slide in / out | `Ctrl+Alt+W` from anywhere, or click the tray icon |
+| Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or **Quit** in the tray menu |
+
+Next to **Them** the device shows how long ago your partner last sent. The tray menu also has mute, the power switch, quiet hours and start with computer.
+
+**Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
 
 ## Connecting to your partner
 Every device is given its own pattern when it's first started: the five diamonds on its left side, each sitting on one of 8 notches.

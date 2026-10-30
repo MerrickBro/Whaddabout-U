@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { POWER_ORDER, STATS, SYNC_STEPS, state, type Bank, type Led, type Power } from './state';
+import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type Power } from './state';
 import {
   PALETTE,
   dynamicLabel,
@@ -13,9 +13,9 @@ import {
 } from './textures';
 
 // --== TYPES ==--
-export type Part = 'slider' | 'pattern' | 'send' | 'receive' | 'connect' | 'key' | 'mute' | 'switch';
+export type Part = 'slider' | 'reading' | 'pattern' | 'send' | 'receive' | 'connect' | 'key' | 'mute' | 'switch' | 'led';
 export type Pressable = 'send' | 'receive' | 'mute' | 'connect';
-export type Flash = 'sent' | 'error' | 'crossed';
+export type Flash = 'sent' | 'error' | 'crossed' | 'poke';
 
 export interface DeviceModel {
   root: THREE.Group;
@@ -30,6 +30,7 @@ export interface DeviceModel {
   setKeys(yours: string[], theirs: string[], linked: boolean): void;
   setGuide(lines: GuideLine[]): void;
   setLed(led: Led, linked: boolean): void;
+  setLastSent(text: string): void;
   update(dt: number): void;
 }
 
@@ -69,6 +70,7 @@ const LED_FLASH: Record<Flash, THREE.Color> = {
   sent: new THREE.Color('#ffffff'),
   error: new THREE.Color(LED_COLORS.crossed),
   crossed: new THREE.Color(LED_COLORS.crossed),
+  poke: new THREE.Color('#ff7ad9'),
 };
 const LED_LEVEL: Record<Power, number> = { on: 1, low: 0.3, off: 0 };
 
@@ -120,7 +122,12 @@ function approach(current: number, target: number, rate: number, dt: number): nu
 const syncY = (step: number) => SYNC.y - SYNC.h / 2 + SYNC.pad + (step / (SYNC_STEPS - 1)) * (SYNC.h - SYNC.pad * 2);
 
 // -= Slider Bank =-
-function buildBank(bank: Bank, knobs: THREE.Mesh[], statLabels: ((text: string) => void)[]): THREE.Group {
+function buildBank(
+  bank: Bank,
+  knobs: THREE.Mesh[],
+  statLabels: ((text: string) => void)[],
+  lastSent: ((text: string) => void)[],
+): THREE.Group {
   const group = new THREE.Group();
   const y = BANK_Y[bank];
 
@@ -135,6 +142,13 @@ function buildBank(bank: Bank, knobs: THREE.Mesh[], statLabels: ((text: string) 
   const title = label(bank === 'them' ? 'Them' : 'You', 1.2, 0.16, { italic: true, underline: true, weight: 700 });
   title.position.set(0, y + 0.71, PLATE_Z + 0.002);
   group.add(title);
+
+  if (bank === 'them') {
+    const ago = dynamicLabel(0.6, 0.11, null, 0.75);
+    ago.mesh.position.set(0.72, y + 0.71, PLATE_Z + 0.002);
+    lastSent.push(ago.set);
+    group.add(ago.mesh);
+  }
 
   SLIDER_X.forEach((x, i) => {
     const stat = dynamicLabel(0.4, 0.12, null, 0.8);
@@ -171,12 +185,11 @@ function buildBank(bank: Bank, knobs: THREE.Mesh[], statLabels: ((text: string) 
     knobs.push(knob);
     group.add(knob);
 
-    if (bank === 'you') {
-      tag(knob, 'slider', { bank, index: i });
-      const hit = tag(plane(0.36, 1.2, mat.hidden, false), 'slider', { bank, index: i });
-      hit.position.set(x, y, PLATE_Z + 0.003);
-      group.add(hit);
-    }
+    const part = bank === 'you' ? 'slider' : 'reading';
+    tag(knob, part, { bank, index: i });
+    const hit = tag(plane(0.36, 1.2, mat.hidden, false), part, { bank, index: i });
+    hit.position.set(x, y, PLATE_Z + 0.003);
+    group.add(hit);
   });
   return group;
 }
@@ -251,12 +264,13 @@ export function buildDevice(): DeviceModel {
 
   root.add(box(SIZE.w, SIZE.h, SIZE.d, mat.body));
   const statLabels: Record<Bank, ((text: string) => void)[]> = { them: [], you: [] };
-  root.add(buildBank('them', knobs.them, statLabels.them));
-  root.add(buildBank('you', knobs.you, statLabels.you));
+  const lastSent: ((text: string) => void)[] = [];
+  root.add(buildBank('them', knobs.them, statLabels.them, lastSent));
+  root.add(buildBank('you', knobs.you, statLabels.you, lastSent));
 
-  const band = box(LED.size, LED.band, LED.size, mat.band);
+  const band = tag(box(LED.size, LED.band, LED.size, mat.band), 'led');
   band.position.set(LED.x, TOP + LED.band / 2, 0);
-  const cap = box(LED.size, LED.cap, LED.size, mat.panel);
+  const cap = tag(box(LED.size, LED.cap, LED.size, mat.panel), 'led');
   cap.position.set(LED.x, TOP + LED.band + LED.cap / 2, 0);
   const glow = new THREE.PointLight(LED_COLORS.idle, 0, 2, 2);
   glow.position.set(LED.x, TOP + 0.3, 0.6);
@@ -337,7 +351,7 @@ export function buildDevice(): DeviceModel {
 
     flash(kind) {
       flashKind = kind;
-      flashLeft = kind === 'crossed' ? 3 : 0.75;
+      flashLeft = kind === 'crossed' ? 3 : kind === 'poke' ? 1.2 : 0.75;
     },
 
     setConnectLabel(text) {
@@ -354,6 +368,10 @@ export function buildDevice(): DeviceModel {
 
     setGuide(lines) {
       back.guide.draw(lines);
+    },
+
+    setLastSent(text) {
+      lastSent.forEach((set) => set(text));
     },
 
     setLed(led, isLinked) {
@@ -381,16 +399,17 @@ export function buildDevice(): DeviceModel {
       clock += dt;
       flashLeft = Math.max(0, flashLeft - dt);
       const steady = flashKind === 'crossed';
-      const blinking = flashLeft > 0 && state.power !== 'off' && (steady || flashLeft % 0.3 > 0.15);
+      const power = effectivePower();
+      const blinking = flashLeft > 0 && power !== 'off' && (steady || flashLeft % 0.3 > 0.15);
       const breathe = linked ? 1 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(clock * 2.2));
-      const level = blinking ? 1 : LED_LEVEL[state.power] * breathe;
+      const level = blinking ? 1 : LED_LEVEL[power] * breathe;
       color.copy(blinking ? LED_FLASH[flashKind] : ledColor);
       mat.band.color.copy(LED_DARK).lerp(color, level);
       glow.color.copy(color);
       glow.intensity = level * 1.2;
 
-      const soundOn = !state.muted && state.power !== 'off';
-      mat.indicator.color.copy(LED_DARK).lerp(new THREE.Color(PALETTE.lime), soundOn ? LED_LEVEL[state.power] : 0);
+      const soundOn = !state.muted && power !== 'off';
+      mat.indicator.color.copy(LED_DARK).lerp(new THREE.Color(PALETTE.lime), soundOn ? LED_LEVEL[power] : 0);
     },
   };
 }

@@ -8,10 +8,21 @@ export interface Snapshot {
   mood: unknown;
   moodAt: string | null;
   key: unknown;
+  pokedAt: string | null;
   partnerReceivedAt: string | null;
   myMoodAt: string | null;
   myReceivedAt: string | null;
   myKey: unknown;
+}
+
+export interface HistoryPoint {
+  at: string;
+  mood: number[];
+}
+
+export interface History {
+  you: HistoryPoint[];
+  them: HistoryPoint[];
 }
 
 export interface Link {
@@ -22,6 +33,8 @@ export interface Link {
   send(values: number[]): Promise<string | null>;
   receive(at: string): Promise<boolean>;
   setKey(key: string[]): Promise<boolean>;
+  poke(): Promise<boolean>;
+  history(days: number): Promise<History | null>;
   setActive(active: boolean): void;
   onSnapshot(handler: (snapshot: Snapshot) => void): void;
   onChange(handler: () => void): void;
@@ -107,6 +120,7 @@ export function createLink(self: string): Link {
       mood: data.mood,
       moodAt: data.mood_at,
       key: data.key,
+      pokedAt: data.poked_at,
       partnerReceivedAt: data.partner_received_at,
       myMoodAt: data.my_mood_at,
       myReceivedAt: data.my_received_at,
@@ -204,6 +218,20 @@ export function createLink(self: string): Link {
       if (error) return false;
       ping();
       return true;
+    },
+
+    async poke() {
+      if (!identity) return false;
+      const { error } = await client.rpc('whaddabout_poke', auth());
+      if (error) return false;
+      ping();
+      return true;
+    },
+
+    async history(days) {
+      if (!identity) return null;
+      const { data, error } = await client.rpc('whaddabout_history', { ...auth(), p_days: days });
+      return error ? null : (data as History);
     },
 
     setActive(next) {

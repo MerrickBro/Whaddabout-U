@@ -20,6 +20,7 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeA
 export function createPrompt(host: HTMLElement): Prompt {
   const panel = document.createElement('div');
   panel.id = 'prompt';
+  panel.className = 'panel';
   panel.hidden = true;
   host.appendChild(panel);
   let current: PromptOptions | null = null;

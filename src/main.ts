@@ -4,6 +4,7 @@ import '@fontsource/exo/700.css';
 import '@fontsource/exo/700-italic.css';
 import './style.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { doubleBeep, failSound, primeAudio, tick } from './audio';
 import { attachControls, type Controls, type DeviceActions } from './device/controls';
@@ -15,6 +16,7 @@ import {
   cleanKey,
   cleanValues,
   commit,
+  effectivePower,
   isNewer,
   latest,
   ledState,
@@ -26,7 +28,10 @@ import {
 import { FONT_FAMILY, type GuideLine } from './device/textures';
 import { createDrawer, DEVICE_FILL } from './drawer';
 import { createLink, type Link } from './link/link';
+import { openHistory } from './history';
+import { createPanel } from './panel';
 import { createPrompt } from './prompt';
+import { openSettings } from './settings';
 
 // --== VARIABLES ==--
 const app = document.getElementById('app')!;
@@ -78,7 +83,18 @@ function guideLines(link: Link): GuideLine[] {
 }
 
 // -= Audible =-
-const audible = () => state.power === 'on' && !state.muted;
+const audible = () => effectivePower() === 'on' && !state.muted;
+
+// -= Time Ago =-
+function timeAgo(at: string | null): string {
+  if (!at) return '';
+  const minutes = Math.floor((Date.now() - Date.parse(at)) / 60000);
+  if (minutes < 1) return 'sent just now';
+  if (minutes < 60) return `sent ${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `sent ${hours}h ago`;
+  return `sent ${Math.floor(hours / 24)}d ago`;
+}
 
 // -= Quit =-
 function quit(): void {
@@ -99,10 +115,39 @@ async function main(): Promise<void> {
   stage.scene.add(device.root);
 
   const link = createLink(SELF);
-  const prompt = createPrompt(document.getElementById('stage')!);
+  const stageEl = document.getElementById('stage')!;
+  const prompt = createPrompt(stageEl);
+  const settingsPanel = createPanel(stageEl, 'settings');
+  const historyPanel = createPanel(stageEl, 'history');
+  const panels = [prompt, settingsPanel, historyPanel];
   let controls: Controls | null = null;
-  const hits = (x: number, y: number) => prompt.contains(x, y) || (controls?.hits(x, y) ?? false);
-  const drawer = await createDrawer(app, tab, hits, !IS_PARTNER);
+  const hits = (x: number, y: number) => panels.some((p) => p.contains(x, y)) || (controls?.hits(x, y) ?? false);
+  const drawer = await createDrawer(
+    app,
+    tab,
+    hits,
+    { side: state.tabSide, lift: state.tabLift },
+    ({ side, lift }) => {
+      state.tabSide = side;
+      state.tabLift = lift;
+      commit();
+    },
+    !IS_PARTNER,
+  );
+  const closePanels = () => panels.forEach((p) => p.close());
+  const showPanel = async (open: () => void) => {
+    closePanels();
+    if (!drawer.open) await drawer.toggle();
+    open();
+  };
+  const settingsActions = {
+    applyKeys(keys: string[]) {
+      state.yourKey = [...keys];
+      commit();
+      void link.setKey([...state.yourKey]);
+    },
+  };
+  let lastPoke = 0;
 
   // --== CONNECT BUTTON ==--
   let phase: ConnectPhase = 'idle';
@@ -200,6 +245,13 @@ async function main(): Promise<void> {
       });
     },
 
+    poke() {
+      if (state.power === 'off' || link.status !== 'paired') return device.flash('error');
+      if (Date.now() - lastPoke < 3000) return;
+      lastPoke = Date.now();
+      void link.poke().then((ok) => device.flash(ok ? 'poke' : 'error'));
+    },
+
     connectDown() {
       if (state.power === 'off' || phase === 'syncing') return;
       if (connectTimer) clearTimeout(connectTimer);
@@ -244,12 +296,24 @@ async function main(): Promise<void> {
     const fresh = isNewer(state.incomingAt, state.themAt) && state.incomingAt !== state.heardAt;
     if (fresh) {
       state.heardAt = state.incomingAt;
-      if (state.power === 'on' && !state.muted) doubleBeep();
+      if (audible()) doubleBeep();
+    }
+    if (s.pokedAt && isNewer(s.pokedAt, state.pokeSeenAt)) {
+      const recent = Date.now() - Date.parse(s.pokedAt) < 10 * 60000;
+      if (state.pokeSeenAt || recent) {
+        device.flash('poke');
+        if (audible()) tick(true);
+      }
+      state.pokeSeenAt = s.pokedAt;
     }
     commit();
   });
 
+  let wasPaired = link.status === 'paired';
   link.onChange(() => {
+    const paired = link.status === 'paired';
+    if (paired && !wasPaired && state.yourKey.some((k) => k)) void link.setKey([...state.yourKey]);
+    wasPaired = paired;
     if (link.status === 'unpaired') {
       state.incoming = null;
       state.incomingAt = state.sentAt = state.seenAt = null;
@@ -271,21 +335,44 @@ async function main(): Promise<void> {
     app.style.setProperty('--led', live ? LED_COLORS[led] : '#1c1c1c');
     app.classList.toggle('unread', live && (led === 'incoming' || led === 'crossed'));
     link.setActive(live);
+    device.setLastSent(link.status === 'paired' ? timeAgo(state.incomingAt) : '');
+    if (isTauri() && !IS_PARTNER) {
+      void invoke('sync_tray', { muted: state.muted, power: state.power, quiet: state.quiet.enabled }).catch(() => {});
+    }
   };
   subscribe(sync);
   showResting();
   sync();
+  setInterval(sync, 30000);
+
+  // --== TRAY & HOTKEY ==--
+  if (isTauri() && !IS_PARTNER) {
+    void listen<string>('tray', ({ payload }) => {
+      if (payload === 'toggle') void drawer.toggle();
+      if (payload === 'mute') state.muted = !state.muted;
+      if (payload === 'power_on') state.power = 'on';
+      if (payload === 'power_low') state.power = 'low';
+      if (payload === 'power_off') state.power = 'off';
+      if (payload === 'quiet') state.quiet = { ...state.quiet, enabled: !state.quiet.enabled };
+      if (payload === 'history') void showPanel(() => openHistory(historyPanel, link));
+      if (payload === 'settings') void showPanel(() => openSettings(settingsPanel, settingsActions));
+      commit();
+    });
+  }
 
   // --== WINDOW EVENTS ==--
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, primeAudio, { capture: true });
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'q') quit();
-    if (e.key === 'Escape') prompt.close();
+    if (e.key === 'Escape') closePanels();
+    if (!drawer.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'h' || e.key === 'H') void showPanel(() => openHistory(historyPanel, link));
+    if (e.key === ',') void showPanel(() => openSettings(settingsPanel, settingsActions));
   });
-  tab.addEventListener('click', () => prompt.close());
+  tab.addEventListener('click', closePanels);
   tab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    quit();
+    void showPanel(() => openSettings(settingsPanel, settingsActions));
   });
   if (import.meta.env.DEV && !IS_PARTNER) {
     window.addEventListener('keydown', (e) => {

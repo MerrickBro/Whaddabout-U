@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DeviceModel, Part } from './model';
-import { POWER_ORDER, commit, state, type Bank } from './state';
+import { POWER_ORDER, STATS, commit, state, type Bank } from './state';
 
 // --== VARIABLES ==--
 const HOME = { yaw: -0.38, pitch: 0.16 };
@@ -18,6 +18,7 @@ export interface DeviceActions {
   send(): void;
   receive(): void;
   editKey(row: number): void;
+  poke(): void;
   connectDown(): void;
   connectUp(): void;
   describeConnect(): string;
@@ -93,6 +94,7 @@ export function attachControls(
   function act(hit: Hit): void {
     if (hit.part === 'send') actions.send();
     if (hit.part === 'receive') actions.receive();
+    if (hit.part === 'led') actions.poke();
     if (hit.part === 'key') {
       const row = model.keyRowAt(hit.local.y);
       if (row >= 0) actions.editKey(row);
@@ -113,6 +115,13 @@ export function attachControls(
   function describe(hit: Hit | null): string {
     if (hit?.part === 'switch') return `Power: ${state.power === 'low' ? 'Low power' : state.power === 'on' ? 'On' : 'Off'}`;
     if (hit?.part === 'mute') return state.muted ? 'Sound off' : 'Sound on';
+    if (hit?.part === 'slider' || hit?.part === 'reading') {
+      const bank = hit.data.bank as Bank;
+      const i = hit.data.index as number;
+      const name = (bank === 'you' ? state.yourKey : state.theirKey)[i] || STATS[i];
+      return `${bank === 'you' ? 'You' : 'Them'} - ${name}: ${state[bank][i]}`;
+    }
+    if (hit?.part === 'led') return 'Tap to poke your partner';
     if (hit?.part === 'send') return 'Send your moods';
     if (hit?.part === 'receive') return "Receive your partner's moods";
     if (hit?.part === 'connect') return actions.describeConnect();
@@ -133,7 +142,7 @@ export function attachControls(
     } else if (hit?.part === 'connect') {
       drag = { mode: 'connect', x: e.clientX, y: e.clientY, t: e.timeStamp };
       actions.connectDown();
-    } else if (hit?.part && hit.part !== 'pattern') {
+    } else if (hit?.part && hit.part !== 'pattern' && hit.part !== 'reading') {
       act(hit);
     } else {
       drag = { mode: 'rotate', x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -145,7 +154,7 @@ export function attachControls(
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) {
       const hit = pick(e);
-      canvas.style.cursor = hit?.part ? 'pointer' : 'grab';
+      canvas.style.cursor = hit?.part && hit.part !== 'reading' && hit.part !== 'pattern' ? 'pointer' : 'grab';
       canvas.title = describe(hit);
       return;
     }

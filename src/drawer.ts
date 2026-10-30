@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { currentMonitor, cursorPosition, getCurrentWindow, primaryMonitor } from '@tauri-apps/api/window';
+import type { Side } from './device/state';
 
 // --== VARIABLES ==--
 export const DEVICE_SCREEN_RATIO = 0.48;
@@ -7,10 +8,16 @@ export const DEVICE_FILL = 0.8;
 
 const TAB = { w: 26, h: 96 };
 const TAB_RAISE = 0.3;
-const EDGE_GAP = { right: 0, bottom: 12 };
+const DEFAULT_LIFT = 12;
+const DRAG_THRESHOLD = 6;
 const STAGE_ASPECT = 0.72;
 const SLIDE_MS = 420;
 const POLL_MS = 40;
+
+export interface Placement {
+  side: Side;
+  lift: number | null;
+}
 
 export interface Drawer {
   readonly open: boolean;
@@ -21,6 +28,8 @@ export interface Drawer {
 
 interface Screen {
   height: number;
+  left: number;
+  top: number;
   right: number;
   bottom: number;
 }
@@ -30,16 +39,19 @@ type HitTest = (clientX: number, clientY: number) => boolean;
 // -= Helpers =-
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // -= Screen =-
 async function readScreen(): Promise<Screen> {
-  if (!isTauri()) return { height: window.innerHeight, right: window.innerWidth, bottom: window.innerHeight };
+  if (!isTauri()) return { height: window.innerHeight, left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
   const monitor = (await currentMonitor()) ?? (await primaryMonitor());
-  if (!monitor) return { height: 1080, right: 1920, bottom: 1040 };
+  if (!monitor) return { height: 1080, left: 0, top: 0, right: 1920, bottom: 1040 };
   const sf = monitor.scaleFactor;
   const area = monitor.workArea;
   return {
     height: monitor.size.height / sf,
+    left: area.position.x / sf,
+    top: area.position.y / sf,
     right: (area.position.x + area.size.width) / sf,
     bottom: (area.position.y + area.size.height) / sf,
   };
@@ -78,6 +90,8 @@ export async function createDrawer(
   app: HTMLElement,
   tab: HTMLButtonElement,
   hitsDevice: HitTest,
+  placement: Placement,
+  onPlace: (placement: Placement) => void,
   docked = true,
 ): Promise<Drawer> {
   if (!docked) return freeDrawer(app);
@@ -91,6 +105,9 @@ export async function createDrawer(
   const stageH = Math.round((screen.height * DEVICE_SCREEN_RATIO) / DEVICE_FILL);
   const stageW = Math.round(stageH * STAGE_ASPECT);
   const tabBottom = Math.round(stageH * TAB_RAISE - TAB.h / 2);
+  const w = stageW + TAB.w;
+  const h = Math.max(stageH, tabBottom + TAB.h);
+  const maxLift = Math.max(0, screen.bottom - screen.top - h);
   root.setProperty('--tab-w', `${TAB.w}px`);
   root.setProperty('--tab-h', `${TAB.h}px`);
   root.setProperty('--tab-bottom', `${tabBottom}px`);
@@ -98,8 +115,34 @@ export async function createDrawer(
   root.setProperty('--stage-w', `${stageW}px`);
   root.setProperty('--stage-h', `${stageH}px`);
 
+  let side = placement.side;
+  let lift = clamp(placement.lift ?? DEFAULT_LIFT, 0, maxLift);
+  let drag: { startY: number; startLift: number; moved: boolean } | null = null;
+  let suppressClick = false;
+  let placing = false;
+
+  // -= Frame =-
+  const frameX = () => Math.round(side === 'left' ? screen.left : screen.right - w);
+  const frameY = () => Math.round(screen.bottom - lift - h);
+
+  // -= Place =-
+  function place(): void {
+    app.classList.toggle('left', side === 'left');
+    if (!isTauri()) {
+      app.style.bottom = `${lift}px`;
+      return;
+    }
+    if (placing) return;
+    placing = true;
+    requestAnimationFrame(() => {
+      placing = false;
+      void invoke('move_to', { x: frameX(), y: frameY() });
+    });
+  }
+
   // -= Solid Areas =-
   const isSolid: HitTest = (x, y) => {
+    if (drag) return true;
     const r = tab.getBoundingClientRect();
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
     return open && hitsDevice(x, y);
@@ -128,22 +171,57 @@ export async function createDrawer(
     busy = false;
   }
 
-  tab.addEventListener('click', () => void toggle());
+  // --== TAB DRAG ==--
+  const sideAt = (e: PointerEvent): Side => {
+    const x = isTauri() ? e.screenX : e.clientX;
+    const mid = isTauri() ? (screen.left + screen.right) / 2 : window.innerWidth / 2;
+    return x < mid ? 'left' : 'right';
+  };
+
+  tab.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    tab.setPointerCapture(e.pointerId);
+    drag = { startY: e.screenY, startLift: lift, moved: false };
+  });
+
+  tab.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dy = e.screenY - drag.startY;
+    if (!drag.moved && Math.abs(dy) < DRAG_THRESHOLD && sideAt(e) === side) return;
+    drag.moved = true;
+    lift = clamp(drag.startLift - dy, 0, maxLift);
+    side = sideAt(e);
+    place();
+  });
+
+  const endDrag = () => {
+    if (drag?.moved) {
+      suppressClick = true;
+      onPlace({ side, lift });
+    }
+    drag = null;
+  };
+  tab.addEventListener('pointerup', endDrag);
+  tab.addEventListener('pointercancel', endDrag);
+
+  tab.addEventListener('click', () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    void toggle();
+  });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') void collapse();
   });
 
+  app.classList.toggle('left', side === 'left');
   if (isTauri()) {
-    const w = stageW + TAB.w;
-    const h = Math.max(stageH, tabBottom + TAB.h);
-    await invoke('set_frame', {
-      x: Math.round(screen.right - EDGE_GAP.right - w),
-      y: Math.round(screen.bottom - EDGE_GAP.bottom - h),
-      w,
-      h,
-    });
+    await invoke('set_frame', { x: frameX(), y: frameY(), w, h });
     clickThrough(isSolid);
     await getCurrentWindow().show();
+  } else {
+    place();
   }
 
   return {

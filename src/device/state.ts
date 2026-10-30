@@ -2,6 +2,13 @@
 export type Bank = 'them' | 'you';
 export type Power = 'on' | 'low' | 'off';
 export type Led = 'idle' | 'incoming' | 'outgoing' | 'crossed' | 'both';
+export type Side = 'left' | 'right';
+
+export interface QuietHours {
+  enabled: boolean;
+  start: string;
+  end: string;
+}
 
 export interface DeviceState {
   you: number[];
@@ -17,6 +24,10 @@ export interface DeviceState {
   sentAt: string | null;
   seenAt: string | null;
   heardAt: string | null;
+  pokeSeenAt: string | null;
+  quiet: QuietHours;
+  tabSide: Side;
+  tabLift: number | null;
 }
 
 // --== VARIABLES ==--
@@ -43,6 +54,10 @@ export const state: DeviceState = {
   sentAt: null,
   seenAt: null,
   heardAt: null,
+  pokeSeenAt: null,
+  quiet: { enabled: false, start: '22:00', end: '07:00' },
+  tabSide: 'right',
+  tabLift: null,
 };
 
 // -= Values =-
@@ -73,6 +88,23 @@ export function sliderPattern(): string {
   return state.you.map((v) => Math.round((v / 100) * (SYNC_STEPS - 1))).join('');
 }
 
+// -= Quiet Hours =-
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+export function isQuietNow(now = new Date()): boolean {
+  if (!state.quiet.enabled) return false;
+  const m = now.getHours() * 60 + now.getMinutes();
+  const start = minutes(state.quiet.start);
+  const end = minutes(state.quiet.end);
+  return start <= end ? m >= start && m < end : m >= start || m < end;
+}
+
+// -= Effective Power =-
+export function effectivePower(): Power {
+  return state.power === 'on' && isQuietNow() ? 'low' : state.power;
+}
+
 // -= LED =-
 export function ledState(): Led {
   const incoming = !!state.incoming && isNewer(state.incomingAt, state.themAt);
@@ -96,7 +128,11 @@ export function loadState(): void {
       if (typeof saved.preset === 'string' && /^[0-7]{5}$/.test(saved.preset)) state.preset = saved.preset;
       state.yourKey = cleanKey(saved.yourKey) ?? state.yourKey;
       state.theirKey = cleanKey(saved.theirKey) ?? state.theirKey;
-      for (const k of ['incomingAt', 'themAt', 'sentAt', 'seenAt', 'heardAt'] as const) {
+      const q = saved.quiet;
+      if (q && typeof q.enabled === 'boolean' && TIME.test(q.start) && TIME.test(q.end)) state.quiet = q;
+      if (saved.tabSide === 'left' || saved.tabSide === 'right') state.tabSide = saved.tabSide;
+      if (typeof saved.tabLift === 'number' && Number.isFinite(saved.tabLift)) state.tabLift = saved.tabLift;
+      for (const k of ['incomingAt', 'themAt', 'sentAt', 'seenAt', 'heardAt', 'pokeSeenAt'] as const) {
         if (typeof saved[k] === 'string') state[k] = saved[k];
       }
     }

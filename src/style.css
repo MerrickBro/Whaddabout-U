@@ -41,6 +41,7 @@ body {
   width: var(--stage-w);
   height: var(--stage-h);
   overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 
@@ -74,6 +75,7 @@ body {
   border-radius: 0;
   background: var(--body);
   cursor: pointer;
+  touch-action: none;
   display: grid;
   place-items: center;
   transition: background 120ms ease;
@@ -148,7 +150,7 @@ body {
 }
 
 /* --== PROMPT PANEL ==-- */
-#prompt {
+.panel {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -165,24 +167,24 @@ body {
   -webkit-user-select: text;
 }
 
-#prompt[hidden] {
+.panel[hidden] {
   display: none;
 }
 
-#prompt h2 {
+.panel h2 {
   margin: 0 0 8px;
   font-size: 17px;
   font-style: italic;
   text-decoration: underline;
 }
 
-#prompt p {
+.panel p {
   margin: 8px 0;
   color: #c8c8c8;
 }
 
-#prompt button,
-#prompt input {
+.panel button,
+.panel input {
   font: inherit;
   color: var(--line);
   background: var(--panel);
@@ -191,55 +193,55 @@ body {
   padding: 7px 10px;
 }
 
-#prompt button {
+.panel button {
   cursor: pointer;
   width: 100%;
   margin-top: 6px;
 }
 
-#prompt button:hover:not(:disabled) {
+.panel button:hover:not(:disabled) {
   background: #3a3a3a;
 }
 
-#prompt button:disabled {
+.panel button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-#prompt button.quiet {
+.panel button.quiet {
   background: transparent;
   border-color: #6a6a6a;
   color: #c8c8c8;
 }
 
-#prompt .row {
+.panel .row {
   display: flex;
   gap: 6px;
 }
 
-#prompt .row input {
+.panel .row input {
   flex: 1;
   min-width: 0;
   background: var(--body);
 }
 
-#prompt .row button {
+.panel .row button {
   width: auto;
   margin-top: 0;
 }
 
-#prompt input:focus,
-#prompt button:focus-visible {
+.panel input:focus,
+.panel button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-#prompt .or {
+.panel .or {
   margin: 10px 0 6px;
   color: #8a8a8a;
 }
 
-#prompt .code {
+.panel .code {
   margin: 6px 0;
   padding: 8px 0;
   font-size: 28px;
@@ -251,12 +253,12 @@ body {
   -webkit-user-select: all;
 }
 
-#prompt .code.small {
+.panel .code.small {
   font-size: 15px;
   padding: 4px 0;
 }
 
-#prompt .close {
+.panel .close {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -268,8 +270,159 @@ body {
   font-size: 20px;
 }
 
-#prompt .error {
+.panel .error {
   min-height: 1em;
   margin-top: 6px;
   color: #ff8a80;
+}
+
+/* --== LEFT EDGE ==-- */
+#app.left {
+  left: 0;
+  right: auto;
+}
+
+#app.left #stage {
+  left: var(--tab-w);
+}
+
+#app.left #tab {
+  right: auto;
+  left: 0;
+  border-right: 1px solid var(--line);
+  border-left: none;
+}
+
+#app.left #scene {
+  transform: translateX(-100%);
+}
+
+#app.left.open #scene {
+  transform: translateX(0);
+}
+
+#app.left #tab svg {
+  transform: scaleX(-1);
+}
+
+#app.left.open #tab svg {
+  transform: none;
+}
+
+.free #app.left #stage {
+  left: 0;
+}
+
+/* --== WIDE PANELS ==-- */
+.panel.wide {
+  width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  text-align: left;
+  --series-you: #3987e5;
+  --series-them: #d95926;
+}
+
+.panel h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.panel label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel label.check {
+  margin: 4px 0;
+}
+
+.panel input[type='time'] {
+  padding: 4px 6px;
+  color-scheme: dark;
+}
+
+.panel .presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.panel .presets button,
+.panel .ranges button {
+  margin-top: 0;
+}
+
+.panel .ranges button[aria-pressed='true'] {
+  background: var(--line);
+  color: var(--body);
+}
+
+.panel .legend {
+  display: flex;
+  gap: 14px;
+  margin: 10px 0 6px;
+  color: #c8c8c8;
+}
+
+.panel .legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+}
+
+.h-chart {
+  position: relative;
+}
+
+.h-chart svg {
+  display: block;
+  touch-action: none;
+}
+
+.h-title {
+  fill: #c8c8c8;
+  font: 11px 'Exo', Helvetica, Arial, sans-serif;
+}
+
+.h-axis {
+  fill: #8a8a8a;
+  font: 10px 'Exo', Helvetica, Arial, sans-serif;
+}
+
+.h-grid {
+  stroke: #262626;
+  stroke-width: 1;
+}
+
+.h-base {
+  stroke: #4a4a4a;
+  stroke-width: 1;
+}
+
+.h-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.h-hair {
+  stroke: #8a8a8a;
+  stroke-width: 1;
+}
+
+.h-tip {
+  position: absolute;
+  pointer-events: none;
+  padding: 6px 8px;
+  background: var(--body);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  white-space: pre;
+  line-height: 1.45;
 }
