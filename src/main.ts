@@ -52,23 +52,28 @@ async function openPartner(): Promise<void> {
 // -= Guide =-
 function guideLines(link: Link): GuideLine[] {
   const status = link.status === 'unpaired' ? 'Not connected' : link.online ? 'Connected' : 'Offline';
+  const body = 0.6;
+  const head = { size: 0.66, bold: true };
+  const gap = { text: '', size: 0.28 };
   return [
-    { text: 'GUIDE', size: 1.1, bold: true },
-    { text: `Status: ${status}`, bold: true },
-    { text: '', size: 0.3 },
-    { text: 'To connect, set your You sliders to match', size: 0.66 },
-    { text: "the diamonds on your partner's left side", size: 0.66 },
-    { text: 'while they match yours, then both press', size: 0.66 },
-    { text: 'CONNECT at the same time.', size: 0.66 },
-    { text: 'Hold CONNECT for 3 seconds to disconnect.', size: 0.66 },
-    { text: '', size: 0.3 },
-    { text: 'Right side: Receive (top), Send (bottom)', size: 0.66 },
-    { text: '', size: 0.3 },
-    { text: 'All caught up', size: 0.66, swatch: LED_COLORS.idle },
-    { text: 'New update, press Receive', size: 0.66, swatch: LED_COLORS.incoming },
-    { text: 'Sent, waiting for them', size: 0.66, swatch: LED_COLORS.outgoing },
-    { text: 'They sent over your update', size: 0.66, swatch: LED_COLORS.crossed },
-    { text: 'You sent over their update', size: 0.66, swatch: LED_COLORS.both },
+    { text: 'GUIDE', size: 1.0, bold: true },
+    { text: `Status: ${status}`, ...head },
+    gap,
+    { text: 'CONNECT', ...head },
+    { text: 'Set your You sliders to the notches where', size: body },
+    { text: "your partner's diamonds sit while they match", size: body },
+    { text: 'yours, then both press CONNECT within 3 s.', size: body },
+    { text: 'Hold CONNECT for 3 seconds to disconnect.', size: body },
+    gap,
+    { text: 'SEND & RECEIVE', ...head },
+    { text: 'Send (lower right) shares your sliders.', size: body },
+    { text: 'Receive (upper right) moves Them to theirs.', size: body },
+    { text: 'Name your sliders in Your Key on the left.', size: body },
+    gap,
+    { text: 'LIGHT', ...head },
+    { text: 'All caught up', swatch: LED_COLORS.idle, text2: 'New, press Receive', swatch2: LED_COLORS.incoming, size: body },
+    { text: 'Waiting on them', swatch: LED_COLORS.outgoing, text2: 'They sent over yours', swatch2: LED_COLORS.crossed, size: body },
+    { text: 'You sent over theirs', swatch: LED_COLORS.both, size: body },
   ];
 }
 

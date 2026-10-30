@@ -81,22 +81,30 @@ export function grilleTexture(size: number): THREE.CanvasTexture {
 }
 
 // -= Dynamic Label =-
-export function dynamicLabel(w: number, h: number, background: string): { mesh: THREE.Mesh; set(text: string): void } {
+export function dynamicLabel(
+  w: number,
+  h: number,
+  background: string | null,
+  scale = 0.62,
+): { mesh: THREE.Mesh; set(text: string): void } {
   const [canvas, ctx] = canvasFor(w, h);
   const texture = toTexture(canvas);
   const set = (text: string) => {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (background) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     ctx.fillStyle = PALETTE.line;
-    ctx.font = `400 ${canvas.height * 0.62}px ${FONT}`;
+    ctx.font = `400 ${canvas.height * scale}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width);
     texture.needsUpdate = true;
   };
   set('');
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
-  return { mesh, set };
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: !background, toneMapped: false });
+  return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), material), set };
 }
 
 // -= Key Table =-
@@ -173,6 +181,8 @@ export interface GuideLine {
   size?: number;
   bold?: boolean;
   swatch?: string;
+  text2?: string;
+  swatch2?: string;
 }
 
 export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw(lines: GuideLine[]): void } {
@@ -190,16 +200,21 @@ export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw
     let y = u * 1.3;
     for (const line of lines) {
       const fs = u * (line.size ?? 0.78) * 1.32;
-      if (line.text) {
-        ctx.font = `${line.bold ? 700 : 400} ${fs}px ${FONT}`;
-        let x = u * 1.1;
-        if (line.swatch) {
-          ctx.fillStyle = line.swatch;
+      ctx.font = `${line.bold ? 700 : 400} ${fs}px ${FONT}`;
+      const columns: [string | undefined, string | undefined, number][] = [
+        [line.text, line.swatch, u * 1.1],
+        [line.text2, line.swatch2, u * 11.4],
+      ];
+      for (const [text, swatch, start] of columns) {
+        if (!text) continue;
+        let x = start;
+        if (swatch) {
+          ctx.fillStyle = swatch;
           ctx.fillRect(x, y - fs * 0.35, fs * 0.7, fs * 0.7);
           x += fs * 1.1;
         }
         ctx.fillStyle = PALETTE.line;
-        ctx.fillText(line.text, x, y);
+        ctx.fillText(text, x, y);
       }
       y += fs * 1.38;
     }

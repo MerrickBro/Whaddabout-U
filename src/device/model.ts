@@ -108,6 +108,11 @@ function tag<T extends THREE.Object3D>(obj: T, part: Part, extra: Record<string,
   return obj;
 }
 
+function shortKey(key: string, index: number): string {
+  const letters = key.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase();
+  return letters || STATS[index];
+}
+
 function approach(current: number, target: number, rate: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-rate * dt));
 }
@@ -115,7 +120,7 @@ function approach(current: number, target: number, rate: number, dt: number): nu
 const syncY = (step: number) => SYNC.y - SYNC.h / 2 + SYNC.pad + (step / (SYNC_STEPS - 1)) * (SYNC.h - SYNC.pad * 2);
 
 // -= Slider Bank =-
-function buildBank(bank: Bank, knobs: THREE.Mesh[]): THREE.Group {
+function buildBank(bank: Bank, knobs: THREE.Mesh[], statLabels: ((text: string) => void)[]): THREE.Group {
   const group = new THREE.Group();
   const y = BANK_Y[bank];
 
@@ -131,9 +136,17 @@ function buildBank(bank: Bank, knobs: THREE.Mesh[]): THREE.Group {
   title.position.set(0, y + 0.71, PLATE_Z + 0.002);
   group.add(title);
 
-  const stats = label(STATS.join(' - '), 2.1, 0.12, { scale: 0.8 });
-  stats.position.set(0, y - 0.7, PLATE_Z + 0.002);
-  group.add(stats);
+  SLIDER_X.forEach((x, i) => {
+    const stat = dynamicLabel(0.4, 0.12, null, 0.8);
+    stat.mesh.position.set(x, y - 0.7, PLATE_Z + 0.002);
+    stat.set(STATS[i]);
+    statLabels.push(stat.set);
+    group.add(stat.mesh);
+    if (i === 0) return;
+    const dash = label('-', 0.05, 0.12, { scale: 0.8 });
+    dash.position.set((x + SLIDER_X[i - 1]) / 2, y - 0.7, PLATE_Z + 0.002);
+    group.add(dash);
+  });
 
   const notches: number[] = [];
   for (const x of SLIDER_X) {
@@ -237,8 +250,9 @@ export function buildDevice(): DeviceModel {
   const knobs: Record<Bank, THREE.Mesh[]> = { them: [], you: [] };
 
   root.add(box(SIZE.w, SIZE.h, SIZE.d, mat.body));
-  root.add(buildBank('them', knobs.them));
-  root.add(buildBank('you', knobs.you));
+  const statLabels: Record<Bank, ((text: string) => void)[]> = { them: [], you: [] };
+  root.add(buildBank('them', knobs.them, statLabels.them));
+  root.add(buildBank('you', knobs.you, statLabels.you));
 
   const band = box(LED.size, LED.band, LED.size, mat.band);
   band.position.set(LED.x, TOP + LED.band / 2, 0);
@@ -333,6 +347,8 @@ export function buildDevice(): DeviceModel {
     setKeys(yours, theirs, isLinked) {
       left.yours.draw(yours, true);
       left.theirs.draw(theirs, false);
+      statLabels.you.forEach((set, i) => set(shortKey(yours[i], i)));
+      statLabels.them.forEach((set, i) => set(shortKey(theirs[i], i)));
       linked = isLinked;
     },
 
