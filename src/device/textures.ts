@@ -79,31 +79,130 @@ export function grilleTexture(size: number): THREE.CanvasTexture {
   return toTexture(canvas);
 }
 
-// -= Info Panel =-
-export function infoTexture(size: number): { texture: THREE.CanvasTexture; draw(lines: string[]): void } {
-  const [canvas, ctx] = canvasFor(size, size);
+// -= Dynamic Label =-
+export function dynamicLabel(w: number, h: number, background: string): { mesh: THREE.Mesh; set(text: string): void } {
+  const [canvas, ctx] = canvasFor(w, h);
   const texture = toTexture(canvas);
-  const draw = (lines: string[]) => {
-    ctx.fillStyle = PALETTE.body;
+  const set = (text: string) => {
+    ctx.fillStyle = background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = PALETTE.hatch;
-    ctx.lineWidth = canvas.width * 0.003;
-    hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
+    ctx.fillStyle = PALETTE.line;
+    ctx.font = `400 ${canvas.height * 0.62}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const lineH = canvas.width * 0.09;
-    const top = canvas.height / 2 - ((lines.length - 1) * lineH) / 2;
-    lines.forEach((line, i) => {
-      const size = i === 0 ? 0.055 : 0.07;
-      ctx.font = `${i === 0 ? 400 : 700} ${canvas.width * size}px ${FONT}`;
-      const w = ctx.measureText(line).width + canvas.width * 0.04;
-      ctx.fillStyle = PALETTE.body;
-      ctx.fillRect(canvas.width / 2 - w / 2, top + i * lineH - lineH * 0.4, w, lineH * 0.8);
-      ctx.fillStyle = PALETTE.line;
-      ctx.fillText(line, canvas.width / 2, top + i * lineH);
-    });
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
     texture.needsUpdate = true;
   };
-  draw(['Info']);
+  set('');
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  return { mesh, set };
+}
+
+// -= Key Table =-
+export function keyTableTexture(w: number, h: number, title: string): { texture: THREE.CanvasTexture; draw(keys: string[], hint: boolean): void } {
+  const [canvas, ctx] = canvasFor(w, h);
+  const texture = toTexture(canvas);
+  const header = canvas.height * 0.18;
+  const rowH = (canvas.height - header) / 5;
+  const numW = canvas.width * 0.3;
+  const line = Math.max(2, canvas.width * 0.008);
+  const draw = (keys: string[], hint: boolean) => {
+    ctx.fillStyle = PALETTE.body;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = PALETTE.line;
+    ctx.lineWidth = line;
+    ctx.strokeRect(line / 2, line / 2, canvas.width - line, canvas.height - line);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.line;
+    ctx.font = `400 ${header * 0.6}px ${FONT}`;
+    ctx.fillText(title, canvas.width / 2, header / 2);
+    for (let i = 0; i < 5; i++) {
+      const y = header + i * rowH;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.line;
+      ctx.font = `400 ${rowH * 0.42}px ${FONT}`;
+      ctx.fillText(String(i + 1), numW / 2, y + rowH / 2);
+      const text = keys[i] || (hint ? 'click to name' : '');
+      ctx.fillStyle = keys[i] ? PALETTE.line : '#8a8a8a';
+      ctx.textAlign = 'left';
+      ctx.font = `${keys[i] ? 400 : 'italic 400'} ${rowH * (keys[i] ? 0.46 : 0.36)}px ${FONT}`;
+      ctx.fillText(text, numW + canvas.width * 0.05, y + rowH / 2, canvas.width - numW - canvas.width * 0.08);
+    }
+    ctx.beginPath();
+    ctx.moveTo(numW, header);
+    ctx.lineTo(numW, canvas.height);
+    ctx.stroke();
+    texture.needsUpdate = true;
+  };
+  return { texture, draw };
+}
+
+// -= Sync Face =-
+export function syncFaceTexture(w: number, h: number, columns: number, steps: number): THREE.CanvasTexture {
+  const [canvas, ctx] = canvasFor(w, h);
+  const colW = canvas.width / columns;
+  ctx.strokeStyle = PALETTE.line;
+  ctx.lineWidth = Math.max(2, canvas.width * 0.006);
+  for (let c = 1; c < columns; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * colW, 0);
+    ctx.lineTo(c * colW, canvas.height);
+    ctx.stroke();
+  }
+  ctx.fillStyle = PALETTE.hatch;
+  const pad = canvas.height * 0.06;
+  for (let c = 0; c < columns; c++) {
+    for (let s = 0; s < steps; s++) {
+      const y = canvas.height - pad - (s / (steps - 1)) * (canvas.height - pad * 2);
+      ctx.fillRect(c * colW + colW * 0.15, y - 1, colW * 0.12, 2);
+      ctx.fillRect(c * colW + colW * 0.73, y - 1, colW * 0.12, 2);
+    }
+  }
+  return toTexture(canvas);
+}
+
+// -= Guide Panel =-
+export interface GuideLine {
+  text: string;
+  size?: number;
+  bold?: boolean;
+  swatch?: string;
+}
+
+export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw(lines: GuideLine[]): void } {
+  const [canvas, ctx] = canvasFor(size, size);
+  const texture = toTexture(canvas);
+  const u = canvas.width / 22;
+  const draw = (lines: GuideLine[]) => {
+    ctx.fillStyle = PALETTE.body;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.lineWidth = canvas.width * 0.003;
+    hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    let y = u * 1.3;
+    for (const line of lines) {
+      const fs = u * (line.size ?? 0.78) * 1.32;
+      if (line.text) {
+        ctx.font = `${line.bold ? 700 : 400} ${fs}px ${FONT}`;
+        let x = u * 1.1;
+        if (line.swatch) {
+          ctx.fillStyle = line.swatch;
+          ctx.fillRect(x, y - fs * 0.35, fs * 0.7, fs * 0.7);
+          x += fs * 1.1;
+        }
+        ctx.fillStyle = PALETTE.line;
+        ctx.fillText(line.text, x, y);
+      }
+      y += fs * 1.38;
+    }
+    texture.needsUpdate = true;
+  };
   return { texture, draw };
 }

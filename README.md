@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download (Windows)
-Grab the installer from [`installer/Whaddabout-U_0.2.0_x64-setup.exe`](installer/Whaddabout-U_0.2.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+Grab the installer from [`installer/Whaddabout-U_0.3.0_x64-setup.exe`](installer/Whaddabout-U_0.3.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
@@ -12,48 +12,62 @@ Grab the installer from [`installer/Whaddabout-U_0.2.0_x64-setup.exe`](installer
 - Vite + TypeScript for the frontend
 
 ## Using it
-The app starts collapsed as a slim tab in the bottom-right corner of the screen. Click the tab to slide the device out (about 40% of the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else around them go through to your desktop.
+The app starts collapsed as a slim tab on the right edge of the screen. Click the tab to slide the device out (about 40% of the screen height); click it again or press `Esc` to tuck it away. Only the tab and the device catch the mouse; clicks anywhere else go through to your desktop.
+
+| Where | What |
+| --- | --- |
+| Front | **Them** sliders (your partner's last received moods) and **You** sliders (yours) |
+| Right side | **Receive** button (top), **Send** button (bottom) |
+| Left side | **CONNECT** button, five sync knobs, **Your Key** and **Their Key** tables |
+| Top | Status LED |
+| Bottom | Speaker and mute button |
+| Back | Guide (with your sync pattern) and the On / Low / Off switch |
 
 | Action | How |
 | --- | --- |
 | Rotate | Drag anywhere that isn't a control |
 | Reset view | Double-click empty space, or `Home` / `0` |
-| Set your moods | Drag the sliders in the "You" panel |
-| Update | Click the button on the right side, or `Enter` / `U` |
-| Mute | Click the button on the bottom |
-| Power | Click a position on the back switch (On / Low / Off) |
-| Connect to your partner | Click the Info panel on the back |
-| Clear a new update | Press Update, or click the status LED |
+| Send your moods | Send button, or `Enter` / `S` |
+| Receive theirs | Receive button, or `R` |
+| Name your sliders | Click a row in Your Key (up to 12 characters) |
 | Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or right-click the tab |
 
-When your partner pushes an update, their sliders glide to the new values, the status LED turns orange and the device plays a short double beep. If the device is tucked away, the tab glows orange instead.
+## Connecting to your partner
+Each device has its own sync pattern of five numbers (1 to 8), shown on the Guide on the back.
 
-| Switch | LED | Beep | Receives updates |
+1. Tell each other your patterns.
+2. Set the five knobs on the left side to **your partner's** pattern while they set theirs to **yours**.
+3. Both press **CONNECT** at the same time (a call helps). It counts down 3, 2, 1, then shows **LINKED** or **NO MATCH**.
+
+Hold **CONNECT** for 3 seconds to disconnect; this unpairs both devices. While not connected, the status LED slowly pulses.
+
+## Status LED
+Your partner's update never moves your **Them** sliders on its own: you hear a double beep and the LED turns orange, and the sliders only move when you press **Receive**.
+
+| Colour | Meaning |
+| --- | --- |
+| Green | All caught up |
+| Orange | Your partner sent an update; press Receive |
+| Blue | You sent; waiting for them to receive |
+| Red | They sent while your update was still unread |
+| Purple | You sent while their update was still unread (after a 3-second red flash) |
+
+Nothing is dropped: in the red/purple case, whoever receives first moves to blue, the other moves to orange, and the next Receive brings both back to green. The tab's strip shows the same colour.
+
+| Switch | LED | Beep | Updates |
 | --- | --- | --- | --- |
 | On | Bright | Yes (unless muted) | Yes |
 | Low | Dim | No | Yes |
 | Off | Off | No | Disconnected; catches up when switched back on |
 
-Everything is remembered between launches.
-
-## Connecting to your partner
-1. Both of you install and open the app.
-2. One person turns the device around, clicks the **Info** panel on the back, and picks **Create a pair code**.
-3. Send that 6-character code to your partner (text, chat, anything).
-4. Your partner clicks their Info panel, types the code and presses **Join**.
-
-Both devices then show **Connected** on the Info panel. Each code can only be used by one partner, and unused codes expire after 7 days. To unpair, open the Info panel and press **Disconnect** twice; this disconnects both devices.
-
-While a device is not connected, its status LED slowly pulses and pressing Update opens the pairing panel.
-
 ## How the connection works
-Updates go through a Supabase project (`supabase/migrations/` holds the schema). Each device gets a random secret when it pairs; the server only stores a hash of it. The tables can't be read directly, only through functions that check the device's secret, so the app's public key can't be used to read anyone's moods. A device checks for updates every 15 seconds and immediately when its partner pings it through Supabase Realtime.
+Updates go through a Supabase project (`supabase/migrations/` holds the schema). Pairing only succeeds when two CONNECT presses arrive within a few seconds of each other with mirrored patterns. Each device then gets a random secret; the server only stores a hash of it. The tables can't be read directly, only through functions that check the device's secret, so the app's public key can't be used to read anyone's moods or keys. A device checks for updates every 15 seconds and immediately when its partner pings it through Supabase Realtime.
 
 ## Testing with a second device
 - Desktop (`npm run tauri dev`): press `Ctrl+Shift+P` on the device to open a second device window.
 - Browser (`npm run dev`): open `http://localhost:1420/?as=b` in a second tab next to `http://localhost:1420/`.
 
-The second device has its own identity, so you can pair the two through the Info panel and send updates between them.
+The second device has its own identity and sync pattern, so you can pair the two and send updates between them.
 
 ## Development
 Requires Node 20+, Rust, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.

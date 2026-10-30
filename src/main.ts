@@ -1,20 +1,37 @@
 import './style.css';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { doubleBeep, primeAudio } from './audio';
+import { doubleBeep, primeAudio, tick } from './audio';
 import { attachControls, type Controls, type DeviceActions } from './device/controls';
-import { buildDevice } from './device/model';
+import { LED_COLORS, buildDevice } from './device/model';
 import { createStage } from './device/scene';
-import { SELF, cleanValues, commit, loadState, state, subscribe } from './device/state';
+import {
+  KEY_MAX,
+  SELF,
+  cleanKey,
+  cleanValues,
+  commit,
+  isNewer,
+  latest,
+  ledState,
+  loadState,
+  state,
+  subscribe,
+} from './device/state';
+import type { GuideLine } from './device/textures';
 import { createDrawer, DEVICE_FILL } from './drawer';
 import { createLink, type Link } from './link/link';
-import { createPairingPanel } from './pairing';
+import { createPrompt } from './prompt';
 
 // --== VARIABLES ==--
 const app = document.getElementById('app')!;
 const tab = document.getElementById('tab') as HTMLButtonElement;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const IS_PARTNER = SELF === 'b';
+const COUNTDOWN = 3;
+const HOLD_TO_LEAVE_MS = 3000;
+
+type ConnectPhase = 'idle' | 'countdown' | 'syncing' | 'holding' | 'result';
 
 // -= Partner Window =-
 async function openPartner(): Promise<void> {
@@ -27,11 +44,30 @@ async function openPartner(): Promise<void> {
   new WebviewWindow('partner', { url: 'index.html?as=b', title: 'Whaddabout-U (partner)', width: 420, height: 600 });
 }
 
-// -= Info Lines =-
-function infoLines(link: Link): string[] {
-  if (link.status === 'unpaired') return ['Not connected', 'CLICK TO PAIR'];
-  if (link.status === 'waiting') return ['Pair code', link.code ?? ''];
-  return [link.online ? 'Connected' : 'Offline', link.code ?? ''];
+// -= Guide =-
+function guideLines(link: Link): GuideLine[] {
+  const pattern = state.preset.split('').map((d) => Number(d) + 1).join('  ');
+  const status = link.status === 'unpaired' ? 'Not connected' : link.online ? 'Connected' : 'Offline';
+  return [
+    { text: 'GUIDE', size: 1.1, bold: true },
+    { text: `Status: ${status}`, bold: true },
+    { text: '' , size: 0.3 },
+    { text: 'Your sync pattern', size: 0.7 },
+    { text: pattern, size: 1.4, bold: true },
+    { text: '', size: 0.3 },
+    { text: 'To connect, set the left knobs to your', size: 0.66 },
+    { text: "partner's pattern while they set theirs to", size: 0.66 },
+    { text: 'yours, then both press CONNECT together.', size: 0.66 },
+    { text: 'Hold CONNECT for 3 seconds to disconnect.', size: 0.66 },
+    { text: '', size: 0.3 },
+    { text: 'Right side: Receive (top), Send (bottom)', size: 0.66 },
+    { text: '', size: 0.3 },
+    { text: 'All caught up', size: 0.66, swatch: LED_COLORS.idle },
+    { text: 'New update, press Receive', size: 0.66, swatch: LED_COLORS.incoming },
+    { text: 'Sent, waiting for them', size: 0.66, swatch: LED_COLORS.outgoing },
+    { text: 'They sent over your update', size: 0.66, swatch: LED_COLORS.crossed },
+    { text: 'You sent over their update', size: 0.66, swatch: LED_COLORS.both },
+  ];
 }
 
 // -= Quit =-
@@ -42,73 +78,198 @@ function quit(): void {
 // -= Main =-
 async function main(): Promise<void> {
   loadState();
+  commit();
   const stage = createStage(canvas, DEVICE_FILL);
   const device = buildDevice();
   stage.scene.add(device.root);
 
   const link = createLink(SELF);
-  const pairing = createPairingPanel(document.getElementById('stage')!, link);
+  const prompt = createPrompt(document.getElementById('stage')!);
   let controls: Controls | null = null;
-  const hits = (x: number, y: number) => pairing.contains(x, y) || (controls?.hits(x, y) ?? false);
+  const hits = (x: number, y: number) => prompt.contains(x, y) || (controls?.hits(x, y) ?? false);
   const drawer = await createDrawer(app, tab, hits, !IS_PARTNER);
 
+  // --== CONNECT BUTTON ==--
+  let phase: ConnectPhase = 'idle';
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const restingLabel = () => (link.status === 'paired' ? 'LINKED' : 'CONNECT');
+  const showResting = () => {
+    phase = 'idle';
+    device.setConnectLabel(restingLabel());
+  };
+  const showResult = (text: string) => {
+    phase = 'result';
+    device.setConnectLabel(text);
+    connectTimer = setTimeout(showResting, 2000);
+  };
+
+  // -= Countdown =-
+  function countdown(left: number): void {
+    if (left === 0) {
+      phase = 'syncing';
+      device.setConnectLabel('SYNCING');
+      tick(true);
+      void link.sync(state.preset, state.sync.join('')).then((result) => {
+        if (result === 'linked') {
+          doubleBeep();
+          device.flash('sent');
+          showResult('LINKED');
+        } else {
+          device.flash('error');
+          showResult(result === 'offline' ? 'OFFLINE' : 'NO MATCH');
+        }
+      });
+      return;
+    }
+    device.setConnectLabel(String(left));
+    tick();
+    connectTimer = setTimeout(() => countdown(left - 1), 1000);
+  }
+
+  // -= Hold To Leave =-
+  function holdStep(left: number): void {
+    if (left === 0) {
+      device.release('connect');
+      void link.leave().then(() => {
+        tick(true);
+        showResult('UNLINKED');
+      });
+      return;
+    }
+    device.setConnectLabel(`HOLD ${left}`);
+    connectTimer = setTimeout(() => holdStep(left - 1), HOLD_TO_LEAVE_MS / COUNTDOWN);
+  }
+
+  // --== ACTIONS ==--
   const actions: DeviceActions = {
-    update() {
-      device.press('update');
+    send() {
+      device.press('send');
       if (state.power === 'off') return;
-      if (link.status === 'unpaired') {
+      if (link.status !== 'paired') {
         device.flash('error');
-        pairing.open();
         return;
       }
-      state.unread = false;
-      commit();
-      void link.send([...state.you]).then((ok) => device.flash(ok ? 'sent' : 'error'));
+      const crossing = ledState() === 'incoming' || ledState() === 'crossed';
+      void link.send([...state.you]).then((at) => {
+        if (!at) return device.flash('error');
+        state.sentAt = at;
+        commit();
+        device.flash(crossing ? 'crossed' : 'sent');
+      });
     },
-    acknowledge() {
-      if (!state.unread) return;
-      state.unread = false;
+
+    receive() {
+      device.press('receive');
+      if (state.power === 'off' || !state.incoming || !isNewer(state.incomingAt, state.themAt)) return;
+      state.them = [...state.incoming];
+      state.themAt = state.incomingAt;
       commit();
+      void link.receive(state.themAt!);
     },
-    pair() {
-      pairing.open();
+
+    editKey(row) {
+      prompt.open({
+        title: `Your key ${row + 1}`,
+        value: state.yourKey[row],
+        maxLength: KEY_MAX,
+        hint: `What does slider ${row + 1} mean to you? Up to ${KEY_MAX} characters. Your partner sees it under Their Key.`,
+        onSave(value) {
+          state.yourKey[row] = value;
+          commit();
+          void link.setKey([...state.yourKey]);
+        },
+      });
+    },
+
+    syncChanged() {
+      tick();
+    },
+
+    connectDown() {
+      if (state.power === 'off' || phase === 'countdown' || phase === 'syncing') return;
+      if (connectTimer) clearTimeout(connectTimer);
+      if (link.status === 'paired') {
+        phase = 'holding';
+        device.press('connect', true);
+        holdStep(COUNTDOWN);
+        return;
+      }
+      device.press('connect');
+      phase = 'countdown';
+      countdown(COUNTDOWN);
+    },
+
+    connectUp() {
+      if (phase !== 'holding') return;
+      if (connectTimer) clearTimeout(connectTimer);
+      device.release('connect');
+      showResting();
+    },
+
+    describeConnect() {
+      return link.status === 'paired' ? 'Hold for 3 seconds to disconnect' : "Press together with your partner after matching each other's pattern";
     },
   };
   controls = attachControls(canvas, stage.camera, device, actions, () => drawer.open);
 
-  link.onUpdate(({ values, at }) => {
-    const clean = cleanValues(values);
-    if (!clean || at === state.themAt || state.power === 'off') return;
-    state.them = clean;
-    state.themAt = at;
-    state.unread = true;
+  // --== LINK EVENTS ==--
+  link.onSnapshot((s) => {
+    if (state.power === 'off') return;
+    const values = cleanValues(s.mood);
+    if (values && s.moodAt) {
+      state.incoming = values;
+      state.incomingAt = s.moodAt;
+    }
+    state.themAt = latest(state.themAt, s.myReceivedAt);
+    state.sentAt = latest(state.sentAt, s.myMoodAt);
+    state.seenAt = latest(state.seenAt, s.partnerReceivedAt);
+    state.theirKey = cleanKey(s.key) ?? state.theirKey;
+    const serverKey = cleanKey(s.myKey);
+    if (serverKey && state.yourKey.every((k) => !k)) state.yourKey = serverKey;
+
+    const fresh = isNewer(state.incomingAt, state.themAt) && state.incomingAt !== state.heardAt;
+    if (fresh) {
+      state.heardAt = state.incomingAt;
+      if (state.power === 'on' && !state.muted) doubleBeep();
+    }
     commit();
-    if (state.power === 'on' && !state.muted) doubleBeep();
   });
 
-  const syncLink = () => {
-    device.setLinked(link.status === 'paired' && link.online);
-    device.setInfo(infoLines(link));
-    pairing.render();
-  };
-  link.onChange(syncLink);
-  syncLink();
+  link.onChange(() => {
+    if (link.status === 'unpaired') {
+      state.incoming = null;
+      state.incomingAt = state.sentAt = state.seenAt = null;
+      state.theirKey = state.theirKey.map(() => '');
+      commit();
+    }
+    if (phase === 'idle') showResting();
+    sync();
+  });
 
-  const syncState = () => {
-    app.classList.toggle('unread', state.unread && state.power !== 'off');
-    link.setActive(state.power !== 'off');
+  // --== RENDER STATE ==--
+  const sync = () => {
+    const linked = link.status === 'paired' && link.online;
+    const led = ledState();
+    device.setLed(led, linked);
+    device.setKeys(state.yourKey, state.theirKey, linked);
+    device.setGuide(guideLines(link));
+    const live = state.power !== 'off';
+    app.style.setProperty('--led', live ? LED_COLORS[led] : '#1c1c1c');
+    app.classList.toggle('unread', live && (led === 'incoming' || led === 'crossed'));
+    link.setActive(live);
   };
-  subscribe(syncState);
-  syncState();
+  subscribe(sync);
+  showResting();
+  sync();
 
+  // --== WINDOW EVENTS ==--
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, primeAudio, { capture: true });
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'q') quit();
+    if (e.key === 'Escape') prompt.close();
   });
-  tab.addEventListener('click', () => pairing.close());
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') pairing.close();
-  });
+  tab.addEventListener('click', () => prompt.close());
   tab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     quit();

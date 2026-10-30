@@ -86,7 +86,7 @@ body {
   left: 6px;
   right: 5px;
   height: 3px;
-  background: var(--accent);
+  background: var(--led, var(--accent));
   outline: 1px solid var(--panel);
 }
 
@@ -118,12 +118,8 @@ body {
   animation: nudge 1.6s ease-in-out infinite;
 }
 
-#app.unread #tab::before {
-  background: var(--unread);
-}
-
 #app.unread #tab svg {
-  stroke: var(--unread);
+  stroke: var(--led);
 }
 
 @keyframes nudge {
@@ -151,8 +147,8 @@ body {
   display: none;
 }
 
-/* --== PAIRING PANEL ==-- */
-#pairing {
+/* --== PROMPT PANEL ==-- */
+#prompt {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -169,24 +165,24 @@ body {
   -webkit-user-select: text;
 }
 
-#pairing[hidden] {
+#prompt[hidden] {
   display: none;
 }
 
-#pairing h2 {
+#prompt h2 {
   margin: 0 0 8px;
   font-size: 17px;
   font-style: italic;
   text-decoration: underline;
 }
 
-#pairing p {
+#prompt p {
   margin: 8px 0;
   color: #c8c8c8;
 }
 
-#pairing button,
-#pairing input {
+#prompt button,
+#prompt input {
   font: inherit;
   color: var(--line);
   background: var(--panel);
@@ -195,58 +191,55 @@ body {
   padding: 7px 10px;
 }
 
-#pairing button {
+#prompt button {
   cursor: pointer;
   width: 100%;
   margin-top: 6px;
 }
 
-#pairing button:hover:not(:disabled) {
+#prompt button:hover:not(:disabled) {
   background: #3a3a3a;
 }
 
-#pairing button:disabled {
+#prompt button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-#pairing button.quiet {
+#prompt button.quiet {
   background: transparent;
   border-color: #6a6a6a;
   color: #c8c8c8;
 }
 
-#pairing .row {
+#prompt .row {
   display: flex;
   gap: 6px;
 }
 
-#pairing .row input {
+#prompt .row input {
   flex: 1;
   min-width: 0;
   background: var(--body);
-  text-align: center;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
 }
 
-#pairing .row button {
+#prompt .row button {
   width: auto;
   margin-top: 0;
 }
 
-#pairing input:focus,
-#pairing button:focus-visible {
+#prompt input:focus,
+#prompt button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-#pairing .or {
+#prompt .or {
   margin: 10px 0 6px;
   color: #8a8a8a;
 }
 
-#pairing .code {
+#prompt .code {
   margin: 6px 0;
   padding: 8px 0;
   font-size: 28px;
@@ -258,12 +251,12 @@ body {
   -webkit-user-select: all;
 }
 
-#pairing .code.small {
+#prompt .code.small {
   font-size: 15px;
   padding: 4px 0;
 }
 
-#pairing .close {
+#prompt .close {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -275,7 +268,7 @@ body {
   font-size: 20px;
 }
 
-#pairing .error {
+#prompt .error {
   min-height: 1em;
   margin-top: 6px;
   color: #ff8a80;

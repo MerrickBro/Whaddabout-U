@@ -17,18 +17,18 @@ export function primeAudio(): void {
 }
 
 // -= Tone =-
-function tone(audio: AudioContext, at: number): void {
+function tone(audio: AudioContext, at: number, pitch = PITCH, length = BEEP_LEN): void {
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = 'triangle';
-  osc.frequency.value = PITCH;
+  osc.frequency.value = pitch;
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(VOLUME, at + 0.005);
-  gain.gain.setValueAtTime(VOLUME, at + BEEP_LEN - 0.015);
-  gain.gain.linearRampToValueAtTime(0, at + BEEP_LEN);
+  gain.gain.setValueAtTime(VOLUME, at + length - 0.015);
+  gain.gain.linearRampToValueAtTime(0, at + length);
   osc.connect(gain).connect(audio.destination);
   osc.start(at);
-  osc.stop(at + BEEP_LEN + 0.02);
+  osc.stop(at + length + 0.02);
 }
 
 // -= Double Beep =-
@@ -38,4 +38,11 @@ export function doubleBeep(): void {
   const start = ctx.currentTime + 0.02;
   tone(ctx, start);
   tone(ctx, start + BEEP_GAP);
+}
+
+// -= Tick =-
+export function tick(high = false): void {
+  primeAudio();
+  if (!ctx) return;
+  tone(ctx, ctx.currentTime + 0.01, high ? 2800 : 1600, high ? 0.18 : 0.05);
 }

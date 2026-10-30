@@ -1,30 +1,35 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 
 // --== TYPES ==--
-export type LinkStatus = 'unpaired' | 'waiting' | 'paired';
+export type LinkStatus = 'unpaired' | 'paired';
+export type SyncResult = 'linked' | 'no-match' | 'offline';
 
-export interface MoodUpdate {
-  values: unknown;
-  at: string;
+export interface Snapshot {
+  mood: unknown;
+  moodAt: string | null;
+  key: unknown;
+  partnerReceivedAt: string | null;
+  myMoodAt: string | null;
+  myReceivedAt: string | null;
+  myKey: unknown;
 }
 
 export interface Link {
   readonly status: LinkStatus;
-  readonly code: string | null;
   readonly online: boolean;
-  create(): Promise<void>;
-  join(code: string): Promise<void>;
+  sync(preset: string, knobs: string): Promise<SyncResult>;
   leave(): Promise<void>;
-  send(values: number[]): Promise<boolean>;
+  send(values: number[]): Promise<string | null>;
+  receive(at: string): Promise<boolean>;
+  setKey(key: string[]): Promise<boolean>;
   setActive(active: boolean): void;
-  onUpdate(handler: (update: MoodUpdate) => void): void;
+  onSnapshot(handler: (snapshot: Snapshot) => void): void;
   onChange(handler: () => void): void;
 }
 
 interface Identity {
   device: string;
   secret: string;
-  code: string;
   channel: string;
 }
 
@@ -32,29 +37,24 @@ interface Identity {
 const SUPABASE_URL = 'https://xvhukcmeygqdykuvmqti.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_DXN4F8vQJSFhDuhaZHv81g_veAEi1qq';
 const POLL_MS = 15000;
+const SYNC_POLL_MS = 1000;
+const SYNC_TIMEOUT_MS = 12000;
 
-// -= Secret =-
+// -= Helpers =-
 function newSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// -= Friendly Errors =-
-function friendly(message: string): string {
-  if (message.includes('pair code not found')) return 'That code was not found. Check it and try again.';
-  if (message.includes('already full')) return 'That code has already been used by someone else.';
-  if (message.includes('Failed to fetch') || message.includes('NetworkError')) return 'Could not reach the server. Check your internet connection.';
-  return message;
-}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // -= Create =-
 export function createLink(self: string): Link {
   const storageKey = `whaddabout-u.link.${self}`;
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  const updateHandlers = new Set<(update: MoodUpdate) => void>();
+  const snapshotHandlers = new Set<(snapshot: Snapshot) => void>();
   const changeHandlers = new Set<() => void>();
   let identity: Identity | null = null;
-  let status: LinkStatus = 'unpaired';
   let online = true;
   let active = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -65,9 +65,9 @@ export function createLink(self: string): Link {
   } catch {
     identity = null;
   }
-  if (identity) status = 'waiting';
 
   const changed = () => changeHandlers.forEach((h) => h());
+  const auth = () => ({ p_device: identity!.device, p_secret: identity!.secret });
 
   // -= Persist =-
   function remember(next: Identity | null): void {
@@ -80,10 +80,16 @@ export function createLink(self: string): Link {
     }
   }
 
+  // -= Online =-
+  function setOnline(next: boolean): void {
+    if (next === online) return;
+    online = next;
+    changed();
+  }
+
   // -= Forget =-
   function forget(): void {
     remember(null);
-    status = 'unpaired';
     disconnect();
     changed();
   }
@@ -91,22 +97,23 @@ export function createLink(self: string): Link {
   // -= Pull =-
   async function pull(): Promise<void> {
     if (!identity) return;
-    const { data, error } = await client.rpc('whaddabout_pull', { p_device: identity.device, p_secret: identity.secret });
+    const { data, error } = await client.rpc('whaddabout_pull', auth());
     if (error) {
       if (error.message.includes('unknown device')) return forget();
-      if (online) {
-        online = false;
-        changed();
-      }
-      return;
+      return setOnline(false);
     }
-    const next: LinkStatus = data.paired ? 'paired' : 'waiting';
-    if (next !== status || !online) {
-      status = next;
-      online = true;
-      changed();
-    }
-    if (data.paired && data.mood_at) updateHandlers.forEach((h) => h({ values: data.mood, at: data.mood_at }));
+    setOnline(true);
+    if (!data.paired) return forget();
+    const snapshot: Snapshot = {
+      mood: data.mood,
+      moodAt: data.mood_at,
+      key: data.key,
+      partnerReceivedAt: data.partner_received_at,
+      myMoodAt: data.my_mood_at,
+      myReceivedAt: data.my_received_at,
+      myKey: data.my_key,
+    };
+    snapshotHandlers.forEach((h) => h(snapshot));
   }
 
   // -= Connect =-
@@ -131,51 +138,68 @@ export function createLink(self: string): Link {
     void channel?.send({ type: 'broadcast', event: 'ping', payload: {} });
   }
 
-  // -= Pair =-
-  async function pair(rpc: string, args: Record<string, string>): Promise<void> {
-    const secret = newSecret();
-    const { data, error } = await client.rpc(rpc, { ...args, p_secret: secret });
-    if (error) throw new Error(friendly(error.message));
-    remember({ device: data.device, secret, code: data.code, channel: data.channel });
-    status = 'waiting';
-    online = true;
+  // -= Linked =-
+  function linked(device: string, secret: string, channelName: string): SyncResult {
+    remember({ device, secret, channel: channelName });
+    setOnline(true);
     changed();
     connect();
     ping();
+    return 'linked';
   }
 
   window.addEventListener('focus', () => void pull());
 
   return {
     get status() {
-      return status;
-    },
-    get code() {
-      return identity?.code ?? null;
+      return identity ? 'paired' : 'unpaired';
     },
     get online() {
       return online;
     },
 
-    create: () => pair('whaddabout_create_pair', {}),
-
-    join: (code) => pair('whaddabout_join_pair', { p_code: code }),
+    async sync(preset, knobs) {
+      const secret = newSecret();
+      const first = await client.rpc('whaddabout_sync', { p_secret: secret, p_preset: preset, p_knobs: knobs });
+      if (first.error) return 'offline';
+      if (first.data.device) return linked(first.data.device, secret, first.data.channel);
+      const started = Date.now();
+      while (Date.now() - started < SYNC_TIMEOUT_MS) {
+        await wait(SYNC_POLL_MS);
+        const { data, error } = await client.rpc('whaddabout_sync_poll', { p_request: first.data.request, p_secret: secret });
+        if (error) continue;
+        if (data.device) return linked(data.device, secret, data.channel);
+        if (data.expired) break;
+      }
+      return 'no-match';
+    },
 
     async leave() {
       if (!identity) return;
-      const { error } = await client.rpc('whaddabout_leave', { p_device: identity.device, p_secret: identity.secret });
-      if (error && !error.message.includes('unknown device')) throw new Error(friendly(error.message));
+      await client.rpc('whaddabout_leave', auth());
       ping();
       forget();
     },
 
     async send(values) {
+      if (!identity) return null;
+      const { data, error } = await client.rpc('whaddabout_push', { ...auth(), p_mood: values });
+      if (error) return null;
+      ping();
+      return data as string;
+    },
+
+    async receive(at) {
       if (!identity) return false;
-      const { error } = await client.rpc('whaddabout_push', {
-        p_device: identity.device,
-        p_secret: identity.secret,
-        p_mood: values,
-      });
+      const { error } = await client.rpc('whaddabout_receive', { ...auth(), p_at: at });
+      if (error) return false;
+      ping();
+      return true;
+    },
+
+    async setKey(key) {
+      if (!identity) return false;
+      const { error } = await client.rpc('whaddabout_set_key', { ...auth(), p_key: key });
       if (error) return false;
       ping();
       return true;
@@ -187,7 +211,7 @@ export function createLink(self: string): Link {
       else disconnect();
     },
 
-    onUpdate: (handler) => void updateHandlers.add(handler),
+    onSnapshot: (handler) => void snapshotHandlers.add(handler),
     onChange: (handler) => void changeHandlers.add(handler),
   };
 }
