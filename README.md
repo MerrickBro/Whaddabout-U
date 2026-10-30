@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download
-**Windows:** grab [`installer/Whaddabout-U_0.4.2_x64-setup.exe`](installer/Whaddabout-U_0.4.2_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+**Windows:** grab [`installer/Whaddabout-U_0.4.3_x64-setup.exe`](installer/Whaddabout-U_0.4.3_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 **Windows (portable) and macOS:** every push to `main` builds both in GitHub Actions. Open the repo's **Actions** tab, pick the latest **Build installers** run, and download `whaddabout-u-windows` (installer, `.msi` and a single portable `.exe`) or `whaddabout-u-macos` (`.dmg`). The Mac build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
 
@@ -43,7 +43,7 @@ The app starts collapsed as a slim tab on the edge of the screen. Click the tab,
 
 Next to **Them** the device shows how long ago your partner last sent. The tray menu also has mute, the power switch, quiet hours and start with computer.
 
-**Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. On a coloured screen the device gets a matching backlight glow; on a dark screen the glow fades out and a soft white front light illuminates it. Only a colour and a brightness level ever leave the capture code; no images are stored or sent. On macOS it asks once for Screen Recording permission.
+**Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. The screen's light falls on the front of the device: a coloured screen tints it in the dominant colour, a bright neutral screen lights it white (brighter screens light it more), and on a dark screen a soft white front lamp illuminates it. Nothing is drawn on the desktop around it. Only a colour and a brightness level ever leave the capture code; no images are stored or sent. On macOS it asks once for Screen Recording permission.
 
 **Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
 

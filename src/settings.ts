@@ -56,7 +56,7 @@ export function openSettings(panel: Panel, actions: SettingsActions): void {
   ambientLevel.addEventListener('input', saveAmbient);
   body.append(
     el('h3', {}, 'Ambient lighting'),
-    el('p', {}, 'Glows in the colour of the screen around the device, or lights it with a soft white lamp when the screen is dark. It samples the screen a little over once a second while the device is open, so leave it off to save resources.'),
+    el('p', {}, 'Lights the front of the device with the colour of the screen around it, or a soft white lamp when the screen is dark. It samples the screen a little over once a second while the device is open, so leave it off to save resources.'),
     el('label', { className: 'check' }, ambientOn, 'Use ambient lighting'),
     el('label', { className: 'range' }, 'Strength', ambientLevel),
   );
