@@ -616,5 +616,23 @@ body {
   color: var(--line);
   font: 13px 'Exo', Helvetica, Arial, sans-serif;
   pointer-events: none;
-  white-space: nowrap;
+  max-width: calc(100% - 40px);
+  text-align: center;
+}
+
+.mobile,
+.mobile body {
+  -webkit-touch-callout: none;
+}
+
+.mobile button,
+.mobile input {
+  touch-action: manipulation;
+}
+
+.mobile .panel {
+  top: 10px;
+  transform: translateX(-50%);
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
 }

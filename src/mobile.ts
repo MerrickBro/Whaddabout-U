@@ -2,6 +2,7 @@
 export interface MobileActions {
   send(): void;
   receive(): void;
+  poke(): void;
   history(): void;
   settings(): void;
   showFace(face: number): void;
@@ -19,6 +20,7 @@ const HINT_MS = 1400;
 const ICONS = {
   receive: '<path d="M18 7a8 8 0 1 0 2 6"/><path d="M19 2v5h-5"/>',
   send: '<path d="M3 11 21 3l-6 18-4-7z"/><path d="M11 14 21 3"/>',
+  poke: '<circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
   history: '<path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
 };
@@ -50,6 +52,7 @@ export function createMobileChrome(actions: MobileActions): MobileChrome {
   top.append(
     led,
     status,
+    button('m-icon', icon('poke'), 'Poke your partner', actions.poke),
     button('m-icon', icon('history'), 'Mood history', actions.history),
     button('m-icon', icon('settings'), 'Settings', actions.settings),
   );

@@ -78,7 +78,7 @@ jobs:
       - name: Create the iPhone project
         run: |
           npx tauri ios init --ci
-          npx tauri icon src-tauri/icons/icon.png --ios-color "#121212"
+          npx tauri icon src-tauri/icons/icon-source.png --ios-color "#121212"
           ls src-tauri/gen/apple
 
       - name: Turn off code signing
@@ -91,6 +91,16 @@ jobs:
               node["settings"] ||= {}
               node["settings"]["base"] ||= {}
               node["settings"]["base"].merge!(unsigned)
+            end
+            phone = {
+              "UISupportedInterfaceOrientations" => ["UIInterfaceOrientationPortrait"],
+              "UIStatusBarStyle" => "UIStatusBarStyleLightContent",
+              "UIViewControllerBasedStatusBarAppearance" => false,
+            }
+            spec.fetch("targets", {}).each_value do |target|
+              next unless target["info"]
+              target["info"]["properties"] ||= {}
+              target["info"]["properties"].merge!(phone)
             end
             File.write("project.yml", spec.to_yaml)
             puts "targets: #{spec.fetch("targets", {}).keys.join(", ")}"

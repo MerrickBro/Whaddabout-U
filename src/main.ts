@@ -196,10 +196,12 @@ async function main(): Promise<void> {
         if (audible()) doubleBeep();
         device.flash('sent');
         showResult('LINKED');
+        say('Linked with your partner');
       } else {
         if (audible()) failSound();
         device.flash('error');
         showResult(result === 'offline' ? 'OFFLINE' : 'NO MATCH');
+        say(result === 'offline' ? 'Offline, check your connection' : "No match, check both patterns and press together");
       }
     });
   }
@@ -211,6 +213,7 @@ async function main(): Promise<void> {
       void link.leave().then(() => {
         if (audible()) tick(true);
         showResult('UNLINKED');
+        say('Disconnected');
       });
       return;
     }
@@ -219,30 +222,37 @@ async function main(): Promise<void> {
   }
 
   // --== ACTIONS ==--
+  let say: (text: string) => void = () => {};
   const actions: DeviceActions = {
     send() {
       device.press('send');
-      if (state.power === 'off') return;
+      if (state.power === 'off') return say('Switched off');
       if (link.status !== 'paired') {
         device.flash('error');
-        return;
+        return say('Not connected, turn to Pair');
       }
       const crossing = ledState() === 'incoming' || ledState() === 'crossed';
       void link.send([...state.you]).then((at) => {
-        if (!at) return device.flash('error');
+        if (!at) {
+          device.flash('error');
+          return say("Couldn't send, check your connection");
+        }
         state.sentAt = at;
         commit();
         device.flash(crossing ? 'crossed' : 'sent');
+        say(crossing ? 'Sent, but you have an update waiting' : 'Sent');
       });
     },
 
     receive() {
       device.press('receive');
-      if (state.power === 'off' || !state.incoming || !isNewer(state.incomingAt, state.themAt)) return;
+      if (state.power === 'off') return say('Switched off');
+      if (!state.incoming || !isNewer(state.incomingAt, state.themAt)) return say('Nothing new to receive');
       state.them = [...state.incoming];
       state.themAt = state.incomingAt;
       commit();
       void link.receive(state.themAt!);
+      say('Received');
     },
 
     editKey(row) {
@@ -260,10 +270,16 @@ async function main(): Promise<void> {
     },
 
     poke() {
-      if (state.power === 'off' || link.status !== 'paired') return device.flash('error');
-      if (Date.now() - lastPoke < 3000) return;
+      if (state.power === 'off' || link.status !== 'paired') {
+        device.flash('error');
+        return say('Not connected, turn to Pair');
+      }
+      if (Date.now() - lastPoke < 3000) return say('Poked, give it a moment');
       lastPoke = Date.now();
-      void link.poke().then((ok) => device.flash(ok ? 'poke' : 'error'));
+      void link.poke().then((ok) => {
+        device.flash(ok ? 'poke' : 'error');
+        say(ok ? 'Poke sent' : "Couldn't poke, check your connection");
+      });
     },
 
     connectDown() {
@@ -294,11 +310,24 @@ async function main(): Promise<void> {
     ? createMobileChrome({
         send: () => actions.send(),
         receive: () => actions.receive(),
+        poke: () => actions.poke(),
         history: () => void showPanel(() => openHistory(historyPanel, link)),
         settings: () => void showPanel(() => openSettings(settingsPanel, settingsActions, false)),
         showFace: (face) => controls?.showFace(face),
       })
     : null;
+  say = (text) => mobile?.hint(text);
+  if (IS_MOBILE) {
+    canvas.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!document.querySelector('.panel:not([hidden])')) return;
+        closePanels();
+        e.stopImmediatePropagation();
+      },
+      { capture: true },
+    );
+  }
   controls = attachControls(
     canvas,
     stage.camera,

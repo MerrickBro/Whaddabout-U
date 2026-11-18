@@ -162,6 +162,11 @@ export function createLink(self: string): Link {
   }
 
   window.addEventListener('focus', () => void pull());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !active) return;
+    disconnect();
+    connect();
+  });
 
   return {
     get status() {
