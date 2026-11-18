@@ -34,7 +34,7 @@ import { openHistory } from './history';
 import { createPanel } from './panel';
 import { createPrompt } from './prompt';
 import { createMobileChrome } from './mobile';
-import { openSettings } from './settings';
+import { openSettings, type SettingsActions } from './settings';
 
 // --== VARIABLES ==--
 const app = document.getElementById('app')!;
@@ -53,6 +53,7 @@ const LED_MEANING: Record<Led, string> = {
 };
 const COUNTDOWN = 3;
 const HOLD_TO_LEAVE_MS = 3000;
+const KEY_SETTLE_MS = 5000;
 
 type ConnectPhase = 'idle' | 'syncing' | 'holding' | 'result';
 
@@ -154,11 +155,32 @@ async function main(): Promise<void> {
     if (!drawer.open) await drawer.toggle();
     open();
   };
-  const settingsActions = {
-    applyKeys(keys: string[]) {
+  let lastKeyEdit = 0;
+  let claiming = false;
+  const saveKeys = () => {
+    lastKeyEdit = Date.now();
+    void link.setKey([...state.yourKey]);
+  };
+  const settingsActions: SettingsActions = {
+    applyKeys(keys) {
       state.yourKey = [...keys];
       commit();
-      void link.setKey([...state.yourKey]);
+      saveKeys();
+    },
+    linked: () => link.status === 'paired',
+    invite: () => link.invite(),
+    async claim(code) {
+      claiming = true;
+      const result = await link.claim(code);
+      claiming = false;
+      if (result === 'linked') {
+        state.yourKey = state.yourKey.map(() => '');
+        state.incoming = null;
+        state.incomingAt = state.themAt = state.sentAt = state.seenAt = state.heardAt = null;
+        commit();
+        say('Joined your other device');
+      }
+      return result;
     },
   };
   let lastPoke = 0;
@@ -264,7 +286,7 @@ async function main(): Promise<void> {
         onSave(value) {
           state.yourKey[row] = value;
           commit();
-          void link.setKey([...state.yourKey]);
+          saveKeys();
         },
       });
     },
@@ -345,12 +367,19 @@ async function main(): Promise<void> {
       state.incoming = values;
       state.incomingAt = s.moodAt;
     }
+    const myValues = cleanValues(s.myMood);
+    if (myValues && isNewer(s.myMoodAt, state.sentAt)) state.you = myValues;
+    if (values && isNewer(s.myReceivedAt, state.themAt) && !isNewer(s.moodAt, s.myReceivedAt)) state.them = values;
     state.themAt = latest(state.themAt, s.myReceivedAt);
     state.sentAt = latest(state.sentAt, s.myMoodAt);
     state.seenAt = latest(state.seenAt, s.partnerReceivedAt);
     state.theirKey = cleanKey(s.key) ?? state.theirKey;
     const serverKey = cleanKey(s.myKey);
-    if (serverKey && state.yourKey.every((k) => !k)) state.yourKey = serverKey;
+    const keyChanged = serverKey && serverKey.join('\u0000') !== state.yourKey.join('\u0000');
+    if (keyChanged && Date.now() - lastKeyEdit > KEY_SETTLE_MS) {
+      if (serverKey.every((k) => !k) && state.yourKey.some((k) => k)) saveKeys();
+      else state.yourKey = serverKey;
+    }
 
     const fresh = isNewer(state.incomingAt, state.themAt) && state.incomingAt !== state.heardAt;
     if (fresh) {
@@ -371,7 +400,7 @@ async function main(): Promise<void> {
   let wasPaired = link.status === 'paired';
   link.onChange(() => {
     const paired = link.status === 'paired';
-    if (paired && !wasPaired && state.yourKey.some((k) => k)) void link.setKey([...state.yourKey]);
+    if (paired && !wasPaired && !claiming && state.yourKey.some((k) => k)) saveKeys();
     wasPaired = paired;
     if (link.status === 'unpaired') {
       state.incoming = null;

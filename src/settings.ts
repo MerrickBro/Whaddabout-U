@@ -11,6 +11,64 @@ export const KEY_PRESETS: { name: string; keys: string[] }[] = [
 
 export interface SettingsActions {
   applyKeys(keys: string[]): void;
+  linked(): boolean;
+  invite(): Promise<string | null>;
+  claim(code: string): Promise<'linked' | 'invalid' | 'offline'>;
+}
+
+// -= Devices Section =-
+function devicesSection(actions: SettingsActions): HTMLElement[] {
+  const status = el('p', { className: 'status' });
+  const addStatus = el('p', { className: 'status' });
+  const code = el('div', { className: 'code', hidden: true });
+
+  const add = el('button', {}, 'Add another device');
+  add.addEventListener('click', async () => {
+    add.disabled = true;
+    addStatus.textContent = '';
+    const next = await actions.invite();
+    add.disabled = false;
+    if (!next) {
+      addStatus.textContent = 'Could not create a code. Check your connection.';
+      return;
+    }
+    code.textContent = next;
+    code.hidden = false;
+    addStatus.textContent = 'On your other device open Settings and type this code under Join my other device within 10 minutes.';
+  });
+
+  const input = el('input', { maxLength: 6, placeholder: 'CODE', spellcheck: false, autocomplete: 'off' });
+  input.addEventListener('input', () => (input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '')));
+  const join = el('button', {}, 'Join');
+  join.addEventListener('click', async () => {
+    if (input.value.length !== 6) {
+      status.textContent = 'Codes are 6 characters.';
+      return;
+    }
+    join.disabled = true;
+    const result = await actions.claim(input.value);
+    join.disabled = false;
+    status.textContent =
+      result === 'linked'
+        ? 'Joined. This device now shares your connection.'
+        : result === 'invalid'
+          ? 'That code was not found or has expired.'
+          : 'Could not reach the server. Check your connection.';
+  });
+
+  const linked = actions.linked();
+  return [
+    el('h3', {}, 'Your devices'),
+    el(
+      'p',
+      {},
+      'Use the same connection on your computer and your phone. Sends, receives, history and key names stay in step on both.',
+    ),
+    ...(linked ? [add, code, addStatus] : []),
+    el('p', {}, linked ? 'Or replace this device with another one of yours:' : 'Join my other device:'),
+    el('div', { className: 'row' }, input, join),
+    status,
+  ];
 }
 
 // -= Element =-
@@ -28,6 +86,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 // -= Open =-
 export function openSettings(panel: Panel, actions: SettingsActions, desktop: boolean): void {
   const body = panel.open('Settings');
+  body.append(...devicesSection(actions));
 
   const enabled = el('input', { type: 'checkbox', checked: state.quiet.enabled });
   const start = el('input', { type: 'time', value: state.quiet.start });

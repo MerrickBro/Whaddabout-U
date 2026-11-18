@@ -636,3 +636,19 @@ body {
   max-height: calc(100% - 20px);
   overflow-y: auto;
 }
+
+.panel .status:empty {
+  display: none;
+}
+
+.panel .status {
+  color: #c8c8c8;
+}
+
+.panel .code[hidden] {
+  display: none;
+}
+
+.panel .row input {
+  min-width: 0;
+}

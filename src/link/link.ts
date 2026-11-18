@@ -3,6 +3,7 @@ import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 // --== TYPES ==--
 export type LinkStatus = 'unpaired' | 'paired';
 export type SyncResult = 'linked' | 'no-match' | 'offline';
+export type ClaimResult = 'linked' | 'invalid' | 'offline';
 
 export interface Snapshot {
   mood: unknown;
@@ -10,6 +11,7 @@ export interface Snapshot {
   key: unknown;
   pokedAt: string | null;
   partnerReceivedAt: string | null;
+  myMood: unknown;
   myMoodAt: string | null;
   myReceivedAt: string | null;
   myKey: unknown;
@@ -33,6 +35,8 @@ export interface Link {
   send(values: number[]): Promise<string | null>;
   receive(at: string): Promise<boolean>;
   setKey(key: string[]): Promise<boolean>;
+  invite(): Promise<string | null>;
+  claim(code: string): Promise<ClaimResult>;
   poke(): Promise<boolean>;
   history(days: number): Promise<History | null>;
   setActive(active: boolean): void;
@@ -122,6 +126,7 @@ export function createLink(self: string): Link {
       key: data.key,
       pokedAt: data.poked_at,
       partnerReceivedAt: data.partner_received_at,
+      myMood: data.my_mood,
       myMoodAt: data.my_mood_at,
       myReceivedAt: data.my_received_at,
       myKey: data.my_key,
@@ -215,6 +220,21 @@ export function createLink(self: string): Link {
       if (error) return false;
       ping();
       return true;
+    },
+
+    async invite() {
+      if (!identity) return null;
+      const { data, error } = await client.rpc('whaddabout_invite', auth());
+      return error ? null : (data.code as string);
+    },
+
+    async claim(code) {
+      const secret = newSecret();
+      const { data, error } = await client.rpc('whaddabout_claim', { p_code: code, p_secret: secret });
+      if (error) return error.message.includes('invite not found') ? 'invalid' : 'offline';
+      disconnect();
+      linked(data.device, secret, data.channel);
+      return 'linked';
     },
 
     async setKey(key) {

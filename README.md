@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download
-**Windows:** grab [`installer/Whaddabout-U_0.5.1_x64-setup.exe`](installer/Whaddabout-U_0.5.1_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+**Windows:** grab [`installer/Whaddabout-U_0.6.0_x64-setup.exe`](installer/Whaddabout-U_0.6.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 **Windows (portable) and macOS:** every push to `main` builds both in GitHub Actions. Open the repo's **Actions** tab, pick the latest **Build installers** run, and download `whaddabout-u-windows` (installer, `.msi` and a single portable `.exe`) or `whaddabout-u-macos` (`.dmg`). The Mac build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
 
@@ -65,6 +65,14 @@ Every device is given its own pattern when it's first started: the five diamonds
 Both slider banks have 8 notches matching the diamond heights; line each knob up with the notch your partner's diamond sits on.
 
 Hold **CONNECT** for 3 seconds to disconnect; this unpairs both devices. While not connected, the status LED slowly pulses.
+
+## Using it on more than one device
+Your computer and phone can share one connection to your partner:
+
+1. On the device that's already connected, open **Settings → Your devices → Add another device**. It shows a 6-character code that works once, for 10 minutes.
+2. On the other device, open **Settings** and type the code under **Join my other device**.
+
+Both devices are then the same "you": whatever you send from either is what your partner sees, receiving on one clears it on the other, and your sliders, key names, history and pokes stay in step. Each device has its own secret; the code never reveals it. Holding **CONNECT** to disconnect still ends the pairing for all of your devices.
 
 ## Status LED
 Your partner's update never moves your **Them** sliders on its own: you hear a double beep and the LED turns orange, and the sliders only move when you press **Receive**.
