@@ -26,7 +26,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 // -= Open =-
-export function openSettings(panel: Panel, actions: SettingsActions): void {
+export function openSettings(panel: Panel, actions: SettingsActions, desktop: boolean): void {
   const body = panel.open('Settings');
 
   const enabled = el('input', { type: 'checkbox', checked: state.quiet.enabled });
@@ -54,7 +54,7 @@ export function openSettings(panel: Panel, actions: SettingsActions): void {
   };
   ambientOn.addEventListener('change', saveAmbient);
   ambientLevel.addEventListener('input', saveAmbient);
-  body.append(
+  if (desktop) body.append(
     el('h3', {}, 'Ambient lighting'),
     el('p', {}, 'Lights the front of the device with the colour of the screen around it, or a soft white lamp when the screen is dark. It samples the screen a little over once a second while the device is open, so leave it off to save resources.'),
     el('label', { className: 'check' }, ambientOn, 'Use ambient lighting'),
@@ -73,7 +73,7 @@ export function openSettings(panel: Panel, actions: SettingsActions): void {
     presets,
   );
 
-  body.append(
+  if (desktop) body.append(
     el('h3', {}, 'Shortcuts'),
     el('p', {}, 'Ctrl+Alt+W slides the device in or out from anywhere. Drag the tab to move it along the edge, or across to the other side.'),
     el('p', {}, 'The tray icon has power, mute, quiet hours, start with computer and quit.'),

@@ -4,6 +4,7 @@ import { SIZE } from './model';
 
 // --== VARIABLES ==--
 const FOV = 26;
+const FIT_WIDTH = 2.55;
 
 export interface Stage {
   scene: THREE.Scene;
@@ -28,8 +29,7 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
   scene.add(key, new THREE.AmbientLight('#ffffff', 0.15));
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
-  const distance = SIZE.h / deviceFill / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
-  camera.position.set(0, 0, distance + SIZE.d / 2);
+  const spread = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
   // -= Resize =-
   const resize = () => {
@@ -37,6 +37,8 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    const distance = Math.max(SIZE.h / deviceFill, FIT_WIDTH / deviceFill / camera.aspect) / spread;
+    camera.position.set(0, 0, distance + SIZE.d / 2);
     camera.updateProjectionMatrix();
   };
   new ResizeObserver(resize).observe(canvas);

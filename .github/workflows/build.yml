@@ -51,3 +51,32 @@ jobs:
             ${{ matrix.bundle }}/dmg/*.dmg
             ${{ matrix.exe }}
           if-no-files-found: error
+
+  ios-check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Compile the app for iPhone and the iOS simulator
+        working-directory: src-tauri
+        run: |
+          cargo check --lib --target aarch64-apple-ios
+          cargo check --lib --target aarch64-apple-ios-sim

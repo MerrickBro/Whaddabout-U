@@ -79,9 +79,10 @@ function clickThrough(isSolid: HitTest): void {
 }
 
 // -= Free Window =-
-function freeDrawer(app: HTMLElement): Drawer {
-  document.documentElement.classList.add('free');
+function freeDrawer(app: HTMLElement, mobile: boolean): Drawer {
+  document.documentElement.classList.add(mobile ? 'mobile' : 'free');
   app.classList.add('open');
+  if (isTauri()) void getCurrentWindow().show().catch(() => {});
   return { open: true, visible: true, toggle: async () => {}, collapse: async () => {} };
 }
 
@@ -92,9 +93,9 @@ export async function createDrawer(
   hitsDevice: HitTest,
   placement: Placement,
   onPlace: (placement: Placement) => void,
-  docked = true,
+  mode: 'docked' | 'free' | 'mobile' = 'docked',
 ): Promise<Drawer> {
-  if (!docked) return freeDrawer(app);
+  if (mode !== 'docked') return freeDrawer(app, mode === 'mobile');
   const root = document.documentElement.style;
   let open = false;
   let visible = false;

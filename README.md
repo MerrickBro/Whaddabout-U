@@ -4,7 +4,7 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download
-**Windows:** grab [`installer/Whaddabout-U_0.4.3_x64-setup.exe`](installer/Whaddabout-U_0.4.3_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+**Windows:** grab [`installer/Whaddabout-U_0.5.0_x64-setup.exe`](installer/Whaddabout-U_0.5.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
 
 **Windows (portable) and macOS:** every push to `main` builds both in GitHub Actions. Open the repo's **Actions** tab, pick the latest **Build installers** run, and download `whaddabout-u-windows` (installer, `.msi` and a single portable `.exe`) or `whaddabout-u-macos` (`.dmg`). The Mac build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
 
@@ -46,6 +46,11 @@ Next to **Them** the device shows how long ago your partner last sent. The tray 
 **Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. The screen's light falls on the front of the device: a coloured screen tints it in the dominant colour, a bright neutral screen lights it white (brighter screens light it more), and on a dark screen a soft white front lamp illuminates it. Nothing is drawn on the desktop around it. Only a colour and a brightness level ever leave the capture code; no images are stored or sent. On macOS it asks once for Screen Recording permission.
 
 **Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
+
+## On a phone (iOS, in progress)
+The same app has a phone layout: the device fills the screen, swipe left or right to turn it one side at a time (Front, Buttons, Guide, Pair & keys, or tap the dots), big **Receive** and **Send** buttons sit at the bottom, and the top bar shows the status light and what it means, with History and Settings beside it. Touching a slider shows its name and value. Desktop-only parts (the tab, tray, hotkey, start with computer and ambient lighting) are left out.
+
+To preview it in a browser, run `npm run dev` and open `http://localhost:1420/?mobile` (narrow the window or use phone emulation). GitHub Actions checks that the app compiles for iPhone on every push. Installing on a real iPhone (TestFlight) and push notifications still need an Apple Developer account.
 
 ## Connecting to your partner
 Every device is given its own pattern when it's first started: the five diamonds on its left side, each sitting on one of 8 notches.

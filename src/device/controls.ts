@@ -3,7 +3,9 @@ import type { DeviceModel, Part } from './model';
 import { POWER_ORDER, STATS, commit, state, type Bank } from './state';
 
 // --== VARIABLES ==--
-const HOME = { yaw: -0.38, pitch: 0.16 };
+const DESKTOP_HOME = { yaw: -0.38, pitch: 0.16 };
+const QUARTER = Math.PI / 2;
+const SWIPE_MIN = 0.3;
 const ROTATE_SPEED = 0.009;
 const PITCH_LIMIT = Math.PI / 2;
 const INERTIA_DECAY = 5;
@@ -24,9 +26,17 @@ export interface DeviceActions {
   describeConnect(): string;
 }
 
+export interface ControlOptions {
+  home?: { yaw: number; pitch: number };
+  snapFaces?: boolean;
+  hint?(text: string): void;
+}
+
 export interface Controls {
+  readonly face: number;
   update(dt: number): void;
   home(): void;
+  showFace(face: number): void;
   hits(clientX: number, clientY: number): boolean;
 }
 
@@ -37,12 +47,14 @@ export function attachControls(
   model: DeviceModel,
   actions: DeviceActions,
   isActive: () => boolean,
+  options: ControlOptions = {},
 ): Controls {
+  const HOME = options.home ?? DESKTOP_HOME;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const inverse = new THREE.Matrix4();
-  const view = { yaw: HOME.yaw, pitch: HOME.pitch, vYaw: 0, vPitch: 0, homing: false };
-  let drag: { mode: 'rotate' | 'slider' | 'connect'; bank?: Bank; index?: number; x: number; y: number; t: number } | null = null;
+  const view = { yaw: HOME.yaw, pitch: HOME.pitch, vYaw: 0, vPitch: 0, target: null as { yaw: number; pitch: number } | null };
+  let drag: { mode: 'rotate' | 'slider' | 'connect'; bank?: Bank; index?: number; x: number; y: number; t: number; startYaw?: number } | null = null;
 
   // -= Ray =-
   function aim(e: { clientX: number; clientY: number }): void {
@@ -87,6 +99,7 @@ export function attachControls(
     if (Math.abs(ray.direction.z) < 0.08) return;
     const t = (model.knobPlaneZ - ray.origin.z) / ray.direction.z;
     state[drag.bank][drag.index] = model.sliderValueAt(drag.bank, ray.origin.y + ray.direction.y * t);
+    options.hint?.(readout(drag.bank, drag.index));
   }
 
 
@@ -111,16 +124,17 @@ export function attachControls(
     }
   }
 
+  // -= Readout =-
+  function readout(bank: Bank, i: number): string {
+    const name = (bank === 'you' ? state.yourKey : state.theirKey)[i] || STATS[i];
+    return `${bank === 'you' ? 'You' : 'Them'} - ${name}: ${state[bank][i]}`;
+  }
+
   // -= Tooltip =-
   function describe(hit: Hit | null): string {
     if (hit?.part === 'switch') return `Power: ${state.power === 'low' ? 'Low power' : state.power === 'on' ? 'On' : 'Off'}`;
     if (hit?.part === 'mute') return state.muted ? 'Sound off' : 'Sound on';
-    if (hit?.part === 'slider' || hit?.part === 'reading') {
-      const bank = hit.data.bank as Bank;
-      const i = hit.data.index as number;
-      const name = (bank === 'you' ? state.yourKey : state.theirKey)[i] || STATS[i];
-      return `${bank === 'you' ? 'You' : 'Them'} - ${name}: ${state[bank][i]}`;
-    }
+    if (hit?.part === 'slider' || hit?.part === 'reading') return readout(hit.data.bank as Bank, hit.data.index as number);
     if (hit?.part === 'led') return 'Tap to poke your partner';
     if (hit?.part === 'send') return 'Send your moods';
     if (hit?.part === 'receive') return "Receive your partner's moods";
@@ -135,7 +149,8 @@ export function attachControls(
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     const hit = pick(e);
-    view.homing = false;
+    if (hit?.part === 'reading' || hit?.part === 'slider') options.hint?.(describe(hit));
+    view.target = null;
     if (hit?.part === 'slider') {
       drag = { mode: 'slider', bank: hit.data.bank as Bank, index: hit.data.index as number, x: e.clientX, y: e.clientY, t: e.timeStamp };
       dragSlider(e);
@@ -145,7 +160,7 @@ export function attachControls(
     } else if (hit?.part && hit.part !== 'pattern' && hit.part !== 'reading') {
       act(hit);
     } else {
-      drag = { mode: 'rotate', x: e.clientX, y: e.clientY, t: e.timeStamp };
+      drag = { mode: 'rotate', x: e.clientX, y: e.clientY, t: e.timeStamp, startYaw: view.yaw };
       view.vYaw = view.vPitch = 0;
     }
     canvas.style.cursor = drag ? 'grabbing' : 'pointer';
@@ -175,6 +190,13 @@ export function attachControls(
     if (drag.mode === 'slider') commit();
     if (drag.mode === 'connect') actions.connectUp();
     if (drag.mode === 'rotate' && e.timeStamp - drag.t > 80) view.vYaw = view.vPitch = 0;
+    if (drag.mode === 'rotate' && options.snapFaces) {
+      const start = Math.round((drag.startYaw ?? view.yaw) / QUARTER);
+      const delta = view.yaw - (drag.startYaw ?? view.yaw);
+      const step = Math.abs(delta) < SWIPE_MIN ? 0 : Math.sign(delta);
+      view.vYaw = view.vPitch = 0;
+      view.target = { yaw: (start + step) * QUARTER, pitch: HOME.pitch };
+    }
     drag = null;
     canvas.style.cursor = 'grab';
   };
@@ -192,20 +214,28 @@ export function attachControls(
     if (e.key === 'Home' || e.key === '0') home();
   });
 
+  // -= Nearest Turn =-
+  const nearest = (yaw: number) => yaw + 2 * Math.PI * Math.round((view.yaw - yaw) / (2 * Math.PI));
+
   // -= Home =-
   function home(): void {
-    view.yaw = Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw));
     view.vYaw = view.vPitch = 0;
-    view.homing = true;
+    view.target = { yaw: nearest(HOME.yaw), pitch: HOME.pitch };
+  }
+
+  // -= Show Face =-
+  function showFace(face: number): void {
+    view.vYaw = view.vPitch = 0;
+    view.target = { yaw: nearest(-face * QUARTER), pitch: HOME.pitch };
   }
 
   // -= Update =-
   function update(dt: number): void {
-    if (view.homing) {
+    if (view.target) {
       const k = 1 - Math.exp(-8 * dt);
-      view.yaw += (HOME.yaw - view.yaw) * k;
-      view.pitch += (HOME.pitch - view.pitch) * k;
-      if (Math.abs(HOME.yaw - view.yaw) + Math.abs(HOME.pitch - view.pitch) < 1e-3) view.homing = false;
+      view.yaw += (view.target.yaw - view.yaw) * k;
+      view.pitch += (view.target.pitch - view.pitch) * k;
+      if (Math.abs(view.target.yaw - view.yaw) + Math.abs(view.target.pitch - view.pitch) < 1e-3) view.target = null;
     } else if (!drag) {
       view.yaw += view.vYaw * dt;
       view.pitch = THREE.MathUtils.clamp(view.pitch + view.vPitch * dt, -PITCH_LIMIT, PITCH_LIMIT);
@@ -216,5 +246,13 @@ export function attachControls(
     model.root.rotation.set(view.pitch, view.yaw, 0);
   }
 
-  return { update, home, hits };
+  return {
+    get face() {
+      return (((Math.round(-view.yaw / QUARTER)) % 4) + 4) % 4;
+    },
+    update,
+    home,
+    showFace,
+    hits,
+  };
 }

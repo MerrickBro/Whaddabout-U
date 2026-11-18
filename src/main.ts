@@ -21,6 +21,7 @@ import {
   isNewer,
   latest,
   ledState,
+  type Led,
   loadState,
   sliderPattern,
   state,
@@ -32,6 +33,7 @@ import { createLink, type Link } from './link/link';
 import { openHistory } from './history';
 import { createPanel } from './panel';
 import { createPrompt } from './prompt';
+import { createMobileChrome } from './mobile';
 import { openSettings } from './settings';
 
 // --== VARIABLES ==--
@@ -39,6 +41,16 @@ const app = document.getElementById('app')!;
 const tab = document.getElementById('tab') as HTMLButtonElement;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const IS_PARTNER = SELF === 'b';
+const IS_MOBILE = new URLSearchParams(location.search).has('mobile') || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const DESKTOP_APP = isTauri() && !IS_PARTNER && !IS_MOBILE;
+const MOBILE_FILL = 0.92;
+const LED_MEANING: Record<Led, string> = {
+  idle: 'All caught up',
+  incoming: 'New update, tap Receive',
+  outgoing: 'Sent, waiting for them',
+  crossed: 'They sent over your update',
+  both: 'You sent over their update',
+};
 const COUNTDOWN = 3;
 const HOLD_TO_LEAVE_MS = 3000;
 
@@ -111,7 +123,7 @@ async function main(): Promise<void> {
       document.fonts.load(`${style} 16px "${FONT_FAMILY}"`).catch(() => []),
     ),
   );
-  const stage = createStage(canvas, DEVICE_FILL);
+  const stage = createStage(canvas, IS_MOBILE ? MOBILE_FILL : DEVICE_FILL);
   const device = buildDevice();
   stage.scene.add(device.root);
   const ambient = createAmbient(stage.scene);
@@ -134,7 +146,7 @@ async function main(): Promise<void> {
       state.tabLift = lift;
       commit();
     },
-    !IS_PARTNER,
+    IS_MOBILE ? 'mobile' : IS_PARTNER ? 'free' : 'docked',
   );
   const closePanels = () => panels.forEach((p) => p.close());
   const showPanel = async (open: () => void) => {
@@ -278,7 +290,23 @@ async function main(): Promise<void> {
       return link.status === 'paired' ? 'Hold for 3 seconds to disconnect' : "Press together with your partner once your You sliders match their pattern";
     },
   };
-  controls = attachControls(canvas, stage.camera, device, actions, () => drawer.open);
+  const mobile = IS_MOBILE
+    ? createMobileChrome({
+        send: () => actions.send(),
+        receive: () => actions.receive(),
+        history: () => void showPanel(() => openHistory(historyPanel, link)),
+        settings: () => void showPanel(() => openSettings(settingsPanel, settingsActions, false)),
+        showFace: (face) => controls?.showFace(face),
+      })
+    : null;
+  controls = attachControls(
+    canvas,
+    stage.camera,
+    device,
+    actions,
+    () => drawer.open,
+    IS_MOBILE ? { home: { yaw: 0, pitch: 0.06 }, snapFaces: true, hint: (text) => mobile?.hint(text) } : {},
+  );
 
   // --== LINK EVENTS ==--
   link.onSnapshot((s) => {
@@ -338,7 +366,11 @@ async function main(): Promise<void> {
     app.classList.toggle('unread', live && (led === 'incoming' || led === 'crossed'));
     link.setActive(live);
     device.setLastSent(link.status === 'paired' ? timeAgo(state.incomingAt) : '');
-    if (isTauri() && !IS_PARTNER) {
+    if (mobile) {
+      const text = !live ? 'Off' : link.status !== 'paired' ? 'Not connected, turn to Pair' : !link.online ? 'Offline' : LED_MEANING[led];
+      mobile.setStatus(live ? LED_COLORS[led] : '#1c1c1c', text);
+    }
+    if (DESKTOP_APP) {
       void invoke('sync_tray', { muted: state.muted, power: state.power, quiet: state.quiet.enabled }).catch(() => {});
     }
   };
@@ -355,16 +387,16 @@ async function main(): Promise<void> {
     return state.ambient.intensity * (power === 'low' ? 0.4 : 1);
   };
   const syncSampling = () => {
-    const want = isTauri() && !IS_PARTNER && drawer.visible && ambientLevel() > 0;
+    const want = DESKTOP_APP && drawer.visible && ambientLevel() > 0;
     if (want === sampling) return;
     sampling = want;
     void invoke('set_ambient', { enabled: want }).catch(() => {});
   };
-  if (isTauri() && !IS_PARTNER) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
+  if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
   if (import.meta.env.DEV) Object.assign(window, { __ambient: (s: AmbientSample) => ambient.setSample(s) });
 
   // --== TRAY & HOTKEY ==--
-  if (isTauri() && !IS_PARTNER) {
+  if (DESKTOP_APP) {
     void listen<string>('tray', ({ payload }) => {
       if (payload === 'toggle') void drawer.toggle();
       if (payload === 'mute') state.muted = !state.muted;
@@ -373,7 +405,7 @@ async function main(): Promise<void> {
       if (payload === 'power_off') state.power = 'off';
       if (payload === 'quiet') state.quiet = { ...state.quiet, enabled: !state.quiet.enabled };
       if (payload === 'history') void showPanel(() => openHistory(historyPanel, link));
-      if (payload === 'settings') void showPanel(() => openSettings(settingsPanel, settingsActions));
+      if (payload === 'settings') void showPanel(() => openSettings(settingsPanel, settingsActions, true));
       commit();
     });
   }
@@ -385,12 +417,12 @@ async function main(): Promise<void> {
     if (e.key === 'Escape') closePanels();
     if (!drawer.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'h' || e.key === 'H') void showPanel(() => openHistory(historyPanel, link));
-    if (e.key === ',') void showPanel(() => openSettings(settingsPanel, settingsActions));
+    if (e.key === ',') void showPanel(() => openSettings(settingsPanel, settingsActions, true));
   });
   tab.addEventListener('click', closePanels);
   tab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    void showPanel(() => openSettings(settingsPanel, settingsActions));
+    void showPanel(() => openSettings(settingsPanel, settingsActions, true));
   });
   if (import.meta.env.DEV && !IS_PARTNER) {
     window.addEventListener('keydown', (e) => {
@@ -407,6 +439,7 @@ async function main(): Promise<void> {
       controls?.update(dt);
       device.update(dt);
       ambient.update(dt, ambientLevel());
+      if (controls) mobile?.setFace(controls.face);
       stage.render();
     }
     requestAnimationFrame(loop);
