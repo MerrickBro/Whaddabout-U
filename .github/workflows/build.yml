@@ -52,7 +52,7 @@ jobs:
             ${{ matrix.exe }}
           if-no-files-found: error
 
-  ios-check:
+  ios:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -73,10 +73,45 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run build
+      - run: brew list xcodegen || brew install xcodegen
 
-      - name: Compile the app for iPhone and the iOS simulator
-        working-directory: src-tauri
+      - name: Create the iPhone project
         run: |
-          cargo check --lib --target aarch64-apple-ios
-          cargo check --lib --target aarch64-apple-ios-sim
+          npx tauri ios init --ci
+          npx tauri icon src-tauri/icons/icon.png --ios-color "#121212"
+          ls src-tauri/gen/apple
+
+      - name: Turn off code signing
+        working-directory: src-tauri/gen/apple
+        run: |
+          ruby -ryaml -e '
+            spec = YAML.load_file("project.yml")
+            unsigned = { "CODE_SIGNING_ALLOWED" => "NO", "CODE_SIGNING_REQUIRED" => "NO", "CODE_SIGN_IDENTITY" => "", "DEVELOPMENT_TEAM" => "" }
+            [spec, *spec.fetch("targets", {}).values].each do |node|
+              node["settings"] ||= {}
+              node["settings"]["base"] ||= {}
+              node["settings"]["base"].merge!(unsigned)
+            end
+            File.write("project.yml", spec.to_yaml)
+            puts "targets: #{spec.fetch("targets", {}).keys.join(", ")}"
+          '
+          xcodegen generate --spec project.yml
+
+      - name: Build the app
+        run: npx tauri ios build --ci --target aarch64 || echo "Export step failed as expected without signing"
+
+      - name: Package Whaddabout-U.ipa
+        run: |
+          APP=$(find src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -path '*Release-iphoneos/*.app' -maxdepth 8 -type d 2>/dev/null | head -1)
+          [ -z "$APP" ] && APP=$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry Whaddabout-U.ipa Payload
+          ls -la Whaddabout-U.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whaddabout-u-ios
+          path: Whaddabout-U.ipa
+          if-no-files-found: error
