@@ -8,7 +8,7 @@ export interface Panel {
 }
 
 // -= Create =-
-export function createPanel(host: HTMLElement, id: string, onClose?: () => void): Panel {
+export function createPanel(host: HTMLElement, id: string): Panel {
   const panel = document.createElement('div');
   panel.id = id;
   panel.className = 'panel wide';
@@ -25,7 +25,6 @@ export function createPanel(host: HTMLElement, id: string, onClose?: () => void)
   // -= Close =-
   function hide(): void {
     panel.hidden = true;
-    onClose?.();
   }
   close.addEventListener('click', hide);
   panel.addEventListener('keydown', (e) => {

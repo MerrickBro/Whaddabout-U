@@ -103,7 +103,7 @@ Updates go through a Supabase project (`supabase/migrations/` holds the schema).
 The second device has its own identity and pattern, so you can pair the two and send updates between them.
 
 ## Development
-Requires Node 20+, Rust, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+Requires Node 22.12+, Rust, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```bash
 npm install

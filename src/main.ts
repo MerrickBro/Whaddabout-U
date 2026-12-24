@@ -371,6 +371,7 @@ async function main(): Promise<void> {
     if (myValues && isNewer(s.myMoodAt, state.sentAt)) state.you = myValues;
     if (values && isNewer(s.myReceivedAt, state.themAt) && !isNewer(s.moodAt, s.myReceivedAt)) state.them = values;
     state.themAt = latest(state.themAt, s.myReceivedAt);
+    if (state.themAt === s.moodAt && isNewer(state.themAt, s.myReceivedAt)) void link.receive(state.themAt!);
     state.sentAt = latest(state.sentAt, s.myMoodAt);
     state.seenAt = latest(state.seenAt, s.partnerReceivedAt);
     state.theirKey = cleanKey(s.key) ?? state.theirKey;
