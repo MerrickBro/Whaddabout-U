@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 // --== VARIABLES ==--
-const [oldBuild, newPackage, version] = process.argv.slice(2);
+const [oldBuild, newPackage] = process.argv.slice(2, 4).map((p) => resolve(p));
+const version = process.argv[4];
 const WIN = process.platform === 'win32';
 const PORT = 8123;
 const DIR = WIN ? join(process.env.LOCALAPPDATA, 'Whaddabout-U') : join(homedir(), 'Applications');
@@ -77,4 +78,7 @@ digest = createHash('sha256').update(bytes).digest('hex');
 start();
 await until(`updated to ${version}`, () => installed() === version, 120);
 await until('new version running', () => pid(), 60);
+await sleep(5000);
+if (!/^\d+$/.test(pid())) throw new Error(`expected one running copy, found: ${pid() || 'none'}`);
+console.log('ok: one copy running');
 server.close();
