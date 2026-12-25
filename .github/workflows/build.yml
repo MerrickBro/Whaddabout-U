@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -101,6 +101,13 @@ jobs:
           path: release/*
           if-no-files-found: error
 
+      - name: Publish
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish.sh ${{ matrix.name }} release/*
+
   ios:
     runs-on: macos-latest
     steps:
@@ -181,26 +188,9 @@ jobs:
           path: Whaddabout-U.ipa
           if-no-files-found: error
 
-  release:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [build, ios]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Version
-        run: node tools/version.mjs >> "$GITHUB_ENV"
-
-      - uses: actions/download-artifact@v4
-        with:
-          path: release
-          merge-multiple: true
-
       - name: Publish
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" release/* --title "Whaddabout-U $VERSION" --target "$GITHUB_SHA" --generate-notes --latest
+        run: bash tools/publish.sh ios Whaddabout-U.ipa

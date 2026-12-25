@@ -137,4 +137,4 @@ npm run tauri build
 On Linux, window transparency needs a running compositor.
 
 ## Releases
-Every push to `main` that touches the app builds all platforms, tests a real self-update on Windows and macOS, and publishes a release. `VERSION` holds major.minor; the patch number is the count of commits since `VERSION` last changed. For a fix, leave `VERSION` alone. For a feature, raise the minor.
+Every push to `main` that touches the app builds all platforms, tests a real self-update on Windows and macOS, and publishes a release. The Windows files go out first; the Mac and iPhone files join the same release when their builds finish. `VERSION` holds major.minor; the patch number is the count of commits since `VERSION` last changed. For a fix, leave `VERSION` alone. For a feature, raise the minor.

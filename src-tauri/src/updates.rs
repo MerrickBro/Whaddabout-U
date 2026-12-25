@@ -70,10 +70,8 @@ fn newer(feed: &Value, current: &Version) -> Result<Option<Version>, String> {
 #[cfg_attr(mobile, allow(dead_code))]
 fn pick(feed: &Value, current: &Version, suffix: &str) -> Result<Option<Release>, String> {
     let Some(version) = newer(feed, current)? else { return Ok(None) };
-    let asset = feed["assets"]
-        .as_array()
-        .and_then(|all| all.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(suffix))))
-        .ok_or("The release has no package for this computer")?;
+    let named = |a: &&Value| a["name"].as_str().is_some_and(|n| n.ends_with(suffix));
+    let Some(asset) = feed["assets"].as_array().and_then(|all| all.iter().find(named)) else { return Ok(None) };
     let text = |key: &str| asset[key].as_str().unwrap_or_default().to_string();
     let digest = text("digest");
     let sha256 = digest.strip_prefix("sha256:").ok_or("The release has no checksum")?.to_lowercase();
@@ -100,7 +98,12 @@ pub fn update_info(app: AppHandle) -> Info {
 // -= Check Update =-
 #[tauri::command(async)]
 pub fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    Ok(newer(&read_feed()?, &app.package_info().version)?.map(|v| v.to_string()))
+    let (feed, current) = (read_feed()?, &app.package_info().version);
+    #[cfg(desktop)]
+    if target().is_some() {
+        return Ok(pick(&feed, current, PACKAGE)?.map(|r| r.version.to_string()));
+    }
+    Ok(newer(&feed, current)?.map(|v| v.to_string()))
 }
 
 // --== INSTALLING ==--
@@ -320,9 +323,13 @@ mod tests {
     }
 
     #[test]
-    fn refuses_without_checksum_or_package() {
+    fn waits_for_a_missing_package() {
+        assert!(pick(&sample("v1.0.0"), &Version::new(0, 7, 0), ".deb").unwrap().is_none());
+    }
+
+    #[test]
+    fn refuses_without_checksum() {
         assert!(pick(&sample("v1.0.0"), &Version::new(0, 7, 0), ".app.tar.gz").is_err());
-        assert!(pick(&sample("v1.0.0"), &Version::new(0, 7, 0), ".deb").is_err());
     }
 
     #[test]
