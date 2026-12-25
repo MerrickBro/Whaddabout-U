@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { KEY_MAX, commit, state } from './device/state';
 import type { Panel } from './panel';
 
@@ -14,6 +15,52 @@ export interface SettingsActions {
   linked(): boolean;
   invite(): Promise<string | null>;
   claim(code: string): Promise<'linked' | 'invalid' | 'offline'>;
+}
+
+interface UpdateInfo {
+  version: string;
+  auto: boolean;
+  can_install: boolean;
+}
+
+// -= Updates Section =-
+async function fillUpdates(host: HTMLElement, desktop: boolean): Promise<void> {
+  const info = await invoke<UpdateInfo>('update_info');
+  const status = el('p', { className: 'status' });
+  const auto = el('input', { type: 'checkbox', checked: info.auto });
+  auto.addEventListener('change', () => void invoke('set_auto_update', { enabled: auto.checked }).catch(() => (auto.checked = !auto.checked)));
+
+  const button = el('button', {}, 'Check for updates');
+  let found: string | null = null;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      if (found) {
+        status.textContent = `Updating to ${found}. Whaddabout-U will restart.`;
+        await invoke('install_update');
+        return;
+      }
+      status.textContent = 'Checking...';
+      const next = await invoke<string | null>('check_update');
+      if (!next) status.textContent = 'You have the newest version.';
+      else if (info.can_install) {
+        found = next;
+        status.textContent = `Version ${next} is out.`;
+        button.textContent = 'Update now';
+      } else status.textContent = `Version ${next} is out. Download it from github.com/MerrickBro/Whaddabout-U/releases.`;
+    } catch {
+      status.textContent = found ? 'The update did not install. Try again later.' : 'Could not check. Check your connection.';
+    }
+    button.disabled = false;
+  });
+
+  host.append(
+    el('h3', {}, 'Updates'),
+    el('p', {}, `Version ${info.version}`),
+    ...(desktop && info.can_install ? [el('label', { className: 'check' }, auto, 'Update automatically')] : []),
+    button,
+    status,
+  );
 }
 
 // -= Devices Section =-
@@ -137,4 +184,10 @@ export function openSettings(panel: Panel, actions: SettingsActions, desktop: bo
     el('p', {}, 'Ctrl+Alt+W slides the device in or out from anywhere. Drag the tab to move it along the edge, or across to the other side.'),
     el('p', {}, 'The tray icon has power, mute, quiet hours, start with computer and quit.'),
   );
+
+  if (isTauri()) {
+    const updates = el('div');
+    body.append(updates);
+    void fillUpdates(updates, desktop).catch(() => {});
+  }
 }

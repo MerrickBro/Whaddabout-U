@@ -7,7 +7,7 @@ use tauri::{AppHandle, Builder, Emitter, LogicalPosition, LogicalSize, Manager, 
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use crate::ambient;
+use crate::{ambient, updates};
 
 // --== STATE ==--
 pub struct TrayItems {
@@ -160,10 +160,22 @@ pub fn attach(builder: Builder<Wry>) -> Builder<Wry> {
             ambient::spawn(handle.clone(), ambient_on.clone());
             handle.manage(ambient::Ambient(ambient_on));
             build_tray(handle)?;
+            updates::spawn(handle);
             if let Err(e) = handle.global_shortcut().register(toggle) {
                 eprintln!("could not register Ctrl+Alt+W: {e}");
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_frame, move_to, sync_tray, set_ambient, quit])
+        .invoke_handler(tauri::generate_handler![
+            set_frame,
+            move_to,
+            sync_tray,
+            set_ambient,
+            quit,
+            updates::update_info,
+            updates::check_update,
+            updates::install_update,
+            updates::set_auto_update,
+            updates::set_open
+        ])
 }

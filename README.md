@@ -4,11 +4,26 @@ A software created to connect others via their emotions/statuses.
 A desktop version of the Whaddabout-U box: two banks of five mood sliders (theirs on top, yours on the bottom), a status LED, an update button, a mute button and an On/Lowpower/Off switch. The layout and look follow `Physical Diagram.drawio`.
 
 ## Download
-**Windows:** grab [`installer/Whaddabout-U_0.6.0_x64-setup.exe`](installer/Whaddabout-U_0.6.0_x64-setup.exe) (on GitHub, open the file and press **Download raw file**). Run it and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+Everything is on the [latest release](https://github.com/MerrickBro/Whaddabout-U/releases/latest).
 
-**Windows (portable) and macOS:** every push to `main` builds both in GitHub Actions. Open the repo's **Actions** tab, pick the latest **Build installers** run, and download `whaddabout-u-windows` (installer, `.msi` and a single portable `.exe`) or `whaddabout-u-macos` (`.dmg`). The Mac build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
+| File | For |
+| --- | --- |
+| `Whaddabout-U-setup.exe` | Windows installer |
+| `Whaddabout-U-portable.exe` | Windows, no install |
+| `Whaddabout-U.dmg` | macOS |
+| `Whaddabout-U.ipa` | iPhone, see [On iPhone](#on-iphone) |
+| `Whaddabout-U.app.tar.gz` | Used by the Mac app to update itself |
+
+**Windows:** run the installer and tick **Create desktop shortcut** on the last page. Windows may warn that the app is unrecognised because it isn't code-signed; choose **More info**, then **Run anyway**.
+
+**macOS:** the build isn't signed: if macOS says the app is damaged, run `xattr -cr /Applications/Whaddabout-U.app` once.
 
 The app starts with your computer (toggle it in the tray menu).
+
+## Updates
+The installed Windows app and the Mac app check for a new release shortly after they start and every 4 hours. The update is downloaded, compared with the SHA-256 checksum GitHub lists, and installed while the device is tucked away; the app then restarts by itself. **Settings → Updates** shows the version, checks right away, and turns automatic updates off. The portable and iPhone versions only tell you when a new version is out.
+
+Versions before 0.7 can't update themselves: install 0.7 or newer over them once. Your connection and settings are kept.
 
 ## Stack
 - [Tauri 2](https://tauri.app) for the desktop shell (small, frameless, transparent, always-on-top window)
@@ -48,7 +63,7 @@ Next to **Them** the device shows how long ago your partner last sent. The tray 
 **Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
 
 ## On iPhone
-Every push to `main` builds an unsigned `Whaddabout-U.ipa`. Open the repo's **Actions** tab, pick the latest **Build installers** run and download `whaddabout-u-ios` under **Artifacts**. Install it with [Sideloadly](https://sideloadly.io) (Windows needs iTunes from Apple's website) using your Apple ID, then on the iPhone trust it under **Settings → General → VPN & Device Management** and, on iOS 16+, turn on **Settings → Privacy & Security → Developer Mode**. Apps signed with a free Apple ID expire after 7 days; re-run Sideloadly or use AltStore to refresh.
+Download `Whaddabout-U.ipa` from the [latest release](https://github.com/MerrickBro/Whaddabout-U/releases/latest). Install it with [Sideloadly](https://sideloadly.io) (Windows needs iTunes from Apple's website) using your Apple ID, then on the iPhone trust it under **Settings → General → VPN & Device Management** and, on iOS 16+, turn on **Settings → Privacy & Security → Developer Mode**. Apps signed with a free Apple ID expire after 7 days; re-run Sideloadly or use AltStore to refresh.
 
 The phone layout: swipe left or right to turn the device one side at a time (Front, Buttons, Guide, Pair & keys, or tap the dots), big **Receive** and **Send** buttons at the bottom, and a top bar showing the status light and what it means, with Poke, History and Settings. A short message confirms each action, touching a slider shows its name and value, and panels open at the top, clear of the keyboard. The app is portrait-only on iPhone and catches up as soon as it's opened. Desktop-only parts (the tab, tray, hotkey, start with computer and ambient lighting) are left out.
 
@@ -120,3 +135,6 @@ npm run tauri build
 `npm run dev` alone runs the frontend in a browser, treating the browser viewport as the screen.
 
 On Linux, window transparency needs a running compositor.
+
+## Releases
+Every push to `main` that touches the app builds all platforms, tests a real self-update on Windows and macOS, and publishes a release. `VERSION` holds major.minor; the patch number is the count of commits since `VERSION` last changed. For a fix, leave `VERSION` alone. For a feature, raise the minor.

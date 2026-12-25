@@ -451,6 +451,12 @@ async function main(): Promise<void> {
     sampling = want;
     void invoke('set_ambient', { enabled: want }).catch(() => {});
   };
+  let reportedOpen = false;
+  const syncOpen = () => {
+    if (!DESKTOP_APP || drawer.visible === reportedOpen) return;
+    reportedOpen = drawer.visible;
+    void invoke('set_open', { open: reportedOpen }).catch(() => {});
+  };
   if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
   if (import.meta.env.DEV) Object.assign(window, { __ambient: (s: AmbientSample) => ambient.setSample(s) });
 
@@ -494,6 +500,7 @@ async function main(): Promise<void> {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     syncSampling();
+    syncOpen();
     if (drawer.visible) {
       controls?.update(dt);
       device.update(dt);

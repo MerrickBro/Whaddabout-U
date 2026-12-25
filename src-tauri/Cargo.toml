@@ -1,6 +1,6 @@
 [package]
 name = "whaddabout-u"
-version = "0.6.0"
+version = "0.7.0"
 description = "A little box for two"
 authors = ["MerrickBro"]
 edition = "2021"
@@ -9,6 +9,9 @@ edition = "2021"
 name = "whaddabout_u_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+test-feed = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -16,6 +19,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
