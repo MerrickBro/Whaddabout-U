@@ -3,7 +3,17 @@ name: Build installers
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', '**.drawio', 'supabase/**']
+  pull_request:
+    paths-ignore: ['**.md', '**.drawio', 'supabase/**']
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -13,17 +23,25 @@ jobs:
         include:
           - name: windows
             os: windows-latest
-            args: ''
+            args: --bundles nsis
+            test_args: --bundles nsis
             bundle: src-tauri/target/release/bundle
             exe: src-tauri/target/release/whaddabout-u.exe
           - name: macos
             os: macos-latest
             args: --target universal-apple-darwin
+            test_args: --bundles app
             bundle: src-tauri/target/universal-apple-darwin/release/bundle
             exe: ''
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        shell: bash
+        run: node tools/version.mjs >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -40,22 +58,59 @@ jobs:
 
       - run: npm ci
 
-      - run: npx tauri build ${{ matrix.args }}
+      - name: Rust tests
+        working-directory: src-tauri
+        run: mkdir -p ../dist && cargo test --release --lib -- --include-ignored
+        shell: bash
+
+      - name: Build
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Collect the release files
+        shell: bash
+        run: |
+          mkdir -p release
+          if [ "${{ matrix.name }}" = windows ]; then
+            cp ${{ matrix.bundle }}/nsis/*-setup.exe release/Whaddabout-U-setup.exe
+            cp ${{ matrix.exe }} release/Whaddabout-U-portable.exe
+          else
+            cp ${{ matrix.bundle }}/dmg/*.dmg release/Whaddabout-U.dmg
+            COPYFILE_DISABLE=1 tar -czf release/Whaddabout-U.app.tar.gz -C ${{ matrix.bundle }}/macos Whaddabout-U.app
+          fi
+          ls -la release
+
+      - name: Build an old version for the update test
+        shell: bash
+        run: |
+          rm -rf ${{ matrix.bundle }}
+          npx tauri build ${{ matrix.test_args }} --features test-feed --config '{"version":"0.0.1"}'
+
+      - name: Update itself
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          if [ "${{ matrix.name }}" = windows ]; then
+            node tests/update.mjs "$(ls ${{ matrix.bundle }}/nsis/*-setup.exe)" release/Whaddabout-U-setup.exe "$VERSION"
+          else
+            node tests/update.mjs src-tauri/target/release/bundle/macos/Whaddabout-U.app release/Whaddabout-U.app.tar.gz "$VERSION"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: whaddabout-u-${{ matrix.name }}
-          path: |
-            ${{ matrix.bundle }}/nsis/*.exe
-            ${{ matrix.bundle }}/msi/*.msi
-            ${{ matrix.bundle }}/dmg/*.dmg
-            ${{ matrix.exe }}
+          path: release/*
           if-no-files-found: error
 
   ios:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        shell: bash
+        run: node tools/version.mjs >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -125,3 +180,27 @@ jobs:
           name: whaddabout-u-ios
           path: Whaddabout-U.ipa
           if-no-files-found: error
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [build, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        run: node tools/version.mjs >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" release/* --title "Whaddabout-U $VERSION" --target "$GITHUB_SHA" --generate-notes --latest
