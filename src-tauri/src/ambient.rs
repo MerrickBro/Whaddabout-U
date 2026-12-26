@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -16,7 +16,11 @@ const NEAR_MARGIN: (f32, f32) = (0.8, 0.12);
 const VIVID_SATURATION: f32 = 0.28;
 const VIVID_SHARE: f32 = 0.12;
 
-pub struct Ambient(pub Arc<AtomicBool>);
+#[derive(Default)]
+pub struct Ambient {
+    pub enabled: AtomicBool,
+    pub span: Mutex<(f64, f64)>,
+}
 
 #[derive(Serialize, Clone)]
 pub struct Sample {
@@ -36,10 +40,11 @@ struct Bin {
 }
 
 // -= Spawn =-
-pub fn spawn(app: AppHandle, enabled: Arc<AtomicBool>) {
+pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
     thread::spawn(move || loop {
-        if enabled.load(Ordering::Relaxed) {
-            if let Some(sample) = sample(&app) {
+        if state.enabled.load(Ordering::Relaxed) {
+            let span = *state.span.lock().unwrap();
+            if let Some(sample) = sample(&app, span) {
                 let _ = app.emit_to("main", "ambient", sample);
             }
         }
@@ -48,10 +53,12 @@ pub fn spawn(app: AppHandle, enabled: Arc<AtomicBool>) {
 }
 
 // -= Sample =-
-fn sample(app: &AppHandle) -> Option<Sample> {
+fn sample(app: &AppHandle, span: (f64, f64)) -> Option<Sample> {
     let window = app.get_webview_window("main")?;
     let pos = window.outer_position().ok()?;
     let size = window.outer_size().ok()?;
+    let scale = window.scale_factor().ok()?;
+    let left = pos.x as f32 + (span.0 * scale) as f32;
     let screen = window.current_monitor().ok()??;
     let (sx, sy) = (screen.position().x as f32, screen.position().y as f32);
     let (sw, sh) = (screen.size().width as f32, screen.size().height as f32);
@@ -61,9 +68,9 @@ fn sample(app: &AppHandle) -> Option<Sample> {
     let monitor = Monitor::from_point((cx / sf) as i32, (cy / sf) as i32).ok()?;
     let image = monitor.capture_image().ok()?;
     let win = [
-        (pos.x as f32 - sx) / sw,
+        (left - sx) / sw,
         (pos.y as f32 - sy) / sh,
-        (pos.x as f32 + size.width as f32 - sx) / sw,
+        (left + (span.1 * scale) as f32 - sx) / sw,
         (pos.y as f32 + size.height as f32 - sy) / sh,
     ];
     analyze(&image, win)

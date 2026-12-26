@@ -21,7 +21,7 @@ Everything is on the [latest release](https://github.com/MerrickBro/Whaddabout-U
 The app starts with your computer (toggle it in the tray menu).
 
 ## Updates
-The installed Windows app and the Mac app check for a new release shortly after they start and every 4 hours. The update is downloaded, compared with the SHA-256 checksum GitHub lists, and installed while the device is tucked away; the app then restarts by itself. **Settings → Updates** shows the version, checks right away, and turns automatic updates off. The portable and iPhone versions only tell you when a new version is out.
+The installed Windows app and the Mac app check for a new release shortly after they start and every 4 hours. The update is downloaded, compared with the SHA-256 checksum GitHub lists, and installed while the device is tucked away; the app then restarts by itself. **Settings → App** shows the version, checks right away, and turns automatic updates off. The portable and iPhone versions only tell you when a new version is out.
 
 Versions before 0.7 can't update themselves: install 0.7 or newer over them once. Your connection and settings are kept.
 
@@ -52,7 +52,7 @@ The app starts collapsed as a slim tab on the edge of the screen. Click the tab,
 | Exact values | Hover any slider to see its full name and value |
 | Poke | Tap the status LED: your partner gets a soft beep and a pink pulse, without changing any sliders |
 | Mood history | `H`, or **Mood history** in the tray menu: a chart per slider for the last 7 or 30 days |
-| Settings | Right-click the tab, `,`, or **Settings** in the tray menu: quiet hours and key presets |
+| Settings | Right-click the tab, `,`, or **Settings** in the tray menu. A panel slides out from the side of the device with four tabs: **Lights** (quiet hours, ambient lighting), **Names** (slider name presets), **Devices** and **App** (updates, shortcuts) |
 | Slide in / out | `Ctrl+Alt+W` from anywhere, or click the tray icon |
 | Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or **Quit** in the tray menu |
 
@@ -84,8 +84,8 @@ Hold **CONNECT** for 3 seconds to disconnect; this unpairs both devices. While n
 ## Using it on more than one device
 Your computer and phone can share one connection to your partner:
 
-1. On the device that's already connected, open **Settings → Your devices → Add another device**. It shows a 6-character code that works once, for 10 minutes.
-2. On the other device, open **Settings** and type the code under **Join my other device**.
+1. On the device that's already connected, open **Settings → Devices → Add another device**. It shows a 6-character code that works once, for 10 minutes.
+2. On the other device, open **Settings → Devices** and type the code under **Join my other device**.
 
 Both devices are then the same "you": whatever you send from either is what your partner sees, receiving on one clears it on the other, and your sliders, key names, history and pokes stay in step. Each device has its own secret; the code never reveals it. Holding **CONNECT** to disconnect still ends the pairing for all of your devices.
 
