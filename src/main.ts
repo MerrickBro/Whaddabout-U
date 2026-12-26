@@ -28,10 +28,11 @@ import {
   subscribe,
 } from './device/state';
 import { FONT_FAMILY, type GuideLine } from './device/textures';
-import { createDrawer, DEVICE_FILL } from './drawer';
+import { createDrawer, DEVICE_FILL, SLIDE_MS } from './drawer';
 import { createLink, type Link } from './link/link';
 import { openHistory } from './history';
 import { createPanel } from './panel';
+import { createPopout } from './popout';
 import { createPrompt } from './prompt';
 import { createMobileChrome } from './mobile';
 import { openSettings, type SettingsActions } from './settings';
@@ -132,7 +133,7 @@ async function main(): Promise<void> {
   const link = createLink(SELF);
   const stageEl = document.getElementById('stage')!;
   const prompt = createPrompt(stageEl);
-  const settingsPanel = createPanel(stageEl, 'settings');
+  const settingsPanel = createPopout(IS_MOBILE || IS_PARTNER ? stageEl : app, 'settings');
   const historyPanel = createPanel(stageEl, 'history');
   const panels = [prompt, settingsPanel, historyPanel];
   let controls: Controls | null = null;
@@ -154,6 +155,15 @@ async function main(): Promise<void> {
     closePanels();
     if (!drawer.open) await drawer.toggle();
     open();
+  };
+  const showSettings = async (desktop: boolean) => {
+    closePanels();
+    if (!drawer.open) {
+      await drawer.toggle();
+      await new Promise((r) => setTimeout(r, SLIDE_MS));
+      if (!drawer.open) return;
+    }
+    openSettings(settingsPanel, settingsActions, desktop);
   };
   let lastKeyEdit = 0;
   let claiming = false;
@@ -334,7 +344,7 @@ async function main(): Promise<void> {
         receive: () => actions.receive(),
         poke: () => actions.poke(),
         history: () => void showPanel(() => openHistory(historyPanel, link)),
-        settings: () => void showPanel(() => openSettings(settingsPanel, settingsActions, false)),
+        settings: () => void showSettings(false),
         showFace: (face) => controls?.showFace(face),
       })
     : null;
@@ -343,7 +353,7 @@ async function main(): Promise<void> {
     canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (!document.querySelector('.panel:not([hidden])')) return;
+        if (!settingsPanel.visible && !document.querySelector('.panel:not(.pop):not([hidden])')) return;
         closePanels();
         e.stopImmediatePropagation();
       },
@@ -439,7 +449,7 @@ async function main(): Promise<void> {
   setInterval(sync, 30000);
 
   // --== AMBIENT LIGHT ==--
-  let sampling = false;
+  let sampling = '';
   const ambientLevel = () => {
     const power = effectivePower();
     if (!state.ambient.enabled || power === 'off') return 0;
@@ -447,9 +457,10 @@ async function main(): Promise<void> {
   };
   const syncSampling = () => {
     const want = DESKTOP_APP && drawer.visible && ambientLevel() > 0;
-    if (want === sampling) return;
-    sampling = want;
-    void invoke('set_ambient', { enabled: want }).catch(() => {});
+    const next = `${want} ${settingsPanel.visible} ${state.tabSide}`;
+    if (next === sampling) return;
+    sampling = next;
+    void invoke('set_ambient', { enabled: want, ...drawer.span(settingsPanel.visible) }).catch(() => {});
   };
   let reportedOpen = false;
   const syncOpen = () => {
@@ -463,14 +474,17 @@ async function main(): Promise<void> {
   // --== TRAY & HOTKEY ==--
   if (DESKTOP_APP) {
     void listen<string>('tray', ({ payload }) => {
-      if (payload === 'toggle') void drawer.toggle();
+      if (payload === 'toggle') {
+        if (drawer.open) closePanels();
+        void drawer.toggle();
+      }
       if (payload === 'mute') state.muted = !state.muted;
       if (payload === 'power_on') state.power = 'on';
       if (payload === 'power_low') state.power = 'low';
       if (payload === 'power_off') state.power = 'off';
       if (payload === 'quiet') state.quiet = { ...state.quiet, enabled: !state.quiet.enabled };
       if (payload === 'history') void showPanel(() => openHistory(historyPanel, link));
-      if (payload === 'settings') void showPanel(() => openSettings(settingsPanel, settingsActions, true));
+      if (payload === 'settings') void showSettings(true);
       commit();
     });
   }
@@ -482,12 +496,12 @@ async function main(): Promise<void> {
     if (e.key === 'Escape') closePanels();
     if (!drawer.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'h' || e.key === 'H') void showPanel(() => openHistory(historyPanel, link));
-    if (e.key === ',') void showPanel(() => openSettings(settingsPanel, settingsActions, true));
+    if (e.key === ',') void showSettings(true);
   });
   tab.addEventListener('click', closePanels);
   tab.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    void showPanel(() => openSettings(settingsPanel, settingsActions, true));
+    void showSettings(true);
   });
   if (import.meta.env.DEV && !IS_PARTNER) {
     window.addEventListener('keydown', (e) => {

@@ -1,5 +1,5 @@
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -52,9 +52,10 @@ fn sync_tray(app: AppHandle, muted: bool, power: String, quiet: bool) -> Result<
 
 // -= Set Ambient =-
 #[tauri::command]
-fn set_ambient(app: AppHandle, enabled: bool) {
-    if let Some(state) = app.try_state::<ambient::Ambient>() {
-        state.0.store(enabled, Ordering::Relaxed);
+fn set_ambient(app: AppHandle, enabled: bool, x: f64, w: f64) {
+    if let Some(state) = app.try_state::<Arc<ambient::Ambient>>() {
+        *state.span.lock().unwrap() = (x, w);
+        state.enabled.store(enabled, Ordering::Relaxed);
     }
 }
 
@@ -156,9 +157,9 @@ pub fn attach(builder: Builder<Wry>) -> Builder<Wry> {
         .setup(move |app| {
             let handle = app.handle();
             enable_autostart_once(handle);
-            let ambient_on = Arc::new(AtomicBool::new(false));
-            ambient::spawn(handle.clone(), ambient_on.clone());
-            handle.manage(ambient::Ambient(ambient_on));
+            let ambient_state = Arc::new(ambient::Ambient::default());
+            ambient::spawn(handle.clone(), ambient_state.clone());
+            handle.manage(ambient_state);
             build_tray(handle)?;
             updates::spawn(handle);
             if let Err(e) = handle.global_shortcut().register(toggle) {

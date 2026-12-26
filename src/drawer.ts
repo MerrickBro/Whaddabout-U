@@ -11,7 +11,10 @@ const TAB_RAISE = 0.3;
 const DEFAULT_LIFT = 12;
 const DRAG_THRESHOLD = 6;
 const STAGE_ASPECT = 0.72;
-const SLIDE_MS = 420;
+export const SLIDE_MS = 420;
+const POP_W = 372;
+const POP_TUCK = 0.08;
+const POP_GAP = 8;
 const POLL_MS = 40;
 
 export interface Placement {
@@ -24,6 +27,7 @@ export interface Drawer {
   readonly visible: boolean;
   toggle(): Promise<void>;
   collapse(): Promise<void>;
+  span(popped: boolean): { x: number; w: number };
 }
 
 interface Screen {
@@ -83,7 +87,7 @@ function freeDrawer(app: HTMLElement, mobile: boolean): Drawer {
   document.documentElement.classList.add(mobile ? 'mobile' : 'free');
   app.classList.add('open');
   if (isTauri()) void getCurrentWindow().show().catch(() => {});
-  return { open: true, visible: true, toggle: async () => {}, collapse: async () => {} };
+  return { open: true, visible: true, toggle: async () => {}, collapse: async () => {}, span: () => ({ x: 0, w: window.innerWidth }) };
 }
 
 // -= Create =-
@@ -106,13 +110,18 @@ export async function createDrawer(
   const stageH = Math.round((screen.height * DEVICE_SCREEN_RATIO) / DEVICE_FILL);
   const stageW = Math.round(stageH * STAGE_ASPECT);
   const tabBottom = Math.round(stageH * TAB_RAISE - TAB.h / 2);
-  const w = stageW + TAB.w;
+  const deviceW = stageW + TAB.w;
+  const tuck = Math.round(stageW * POP_TUCK);
+  const popW = Math.min(POP_W, screen.right - screen.left - deviceW + tuck - POP_GAP);
+  const w = deviceW + popW - tuck + POP_GAP;
   const h = Math.max(stageH, tabBottom + TAB.h);
   const maxLift = Math.max(0, screen.bottom - screen.top - h);
   root.setProperty('--tab-w', `${TAB.w}px`);
   root.setProperty('--tab-h', `${TAB.h}px`);
   root.setProperty('--tab-bottom', `${tabBottom}px`);
   root.setProperty('--slide-ms', `${SLIDE_MS}ms`);
+  root.setProperty('--pop-w', `${popW}px`);
+  root.setProperty('--pop-tuck', `${tuck}px`);
   root.setProperty('--stage-w', `${stageW}px`);
   root.setProperty('--stage-h', `${stageH}px`);
 
@@ -234,5 +243,6 @@ export async function createDrawer(
     },
     toggle,
     collapse,
+    span: (popped) => (popped ? { x: 0, w } : { x: side === 'left' ? 0 : w - deviceW, w: deviceW }),
   };
 }

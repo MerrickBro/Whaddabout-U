@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { KEY_MAX, commit, state } from './device/state';
-import type { Panel } from './panel';
+import { KEY_MAX, commit, state, subscribe } from './device/state';
+import type { Popout, Tab } from './popout';
 
 // --== VARIABLES ==--
 export const KEY_PRESETS: { name: string; keys: string[] }[] = [
@@ -16,6 +16,10 @@ export interface SettingsActions {
   invite(): Promise<string | null>;
   claim(code: string): Promise<'linked' | 'invalid' | 'offline'>;
 }
+
+let lastTab = 'lights';
+let refreshNames = () => {};
+subscribe(() => refreshNames());
 
 interface UpdateInfo {
   version: string;
@@ -55,9 +59,8 @@ async function fillUpdates(host: HTMLElement, desktop: boolean): Promise<void> {
   });
 
   host.append(
-    el('h3', {}, 'Updates'),
-    el('p', {}, `Version ${info.version}`),
-    ...(desktop && info.can_install ? [el('label', { className: 'check' }, auto, 'Update automatically')] : []),
+    el('h3', {}, `Version ${info.version}`),
+    ...(desktop && info.can_install ? [toggle('Update automatically', auto)] : []),
     button,
     status,
   );
@@ -81,7 +84,7 @@ function devicesSection(actions: SettingsActions): HTMLElement[] {
     }
     code.textContent = next;
     code.hidden = false;
-    addStatus.textContent = 'On your other device open Settings and type this code under Join my other device within 10 minutes.';
+    addStatus.textContent = 'Type this in Settings on your other device within 10 minutes.';
   });
 
   const input = el('input', { maxLength: 6, placeholder: 'CODE', spellcheck: false, autocomplete: 'off' });
@@ -106,13 +109,9 @@ function devicesSection(actions: SettingsActions): HTMLElement[] {
   const linked = actions.linked();
   return [
     el('h3', {}, 'Your devices'),
-    el(
-      'p',
-      {},
-      'Use the same connection on your computer and your phone. Sends, receives, history and key names stay in step on both.',
-    ),
+    el('p', {}, 'Share one connection between your computer and phone.'),
     ...(linked ? [add, code, addStatus] : []),
-    el('p', {}, linked ? 'Or replace this device with another one of yours:' : 'Join my other device:'),
+    el('p', {}, linked ? 'Or join another device of yours instead:' : 'Join my other device:'),
     el('div', { className: 'row' }, input, join),
     status,
   ];
@@ -130,11 +129,14 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-// -= Open =-
-export function openSettings(panel: Panel, actions: SettingsActions, desktop: boolean): void {
-  const body = panel.open('Settings');
-  body.append(...devicesSection(actions));
+// -= Toggle =-
+function toggle(text: string, input: HTMLInputElement): HTMLElement {
+  input.classList.add('switch');
+  return el('label', { className: 'toggle' }, text, input);
+}
 
+// -= Lights Tab =-
+function fillLights(host: HTMLElement, desktop: boolean): void {
   const enabled = el('input', { type: 'checkbox', checked: state.quiet.enabled });
   const start = el('input', { type: 'time', value: state.quiet.start });
   const end = el('input', { type: 'time', value: state.quiet.end });
@@ -144,50 +146,73 @@ export function openSettings(panel: Panel, actions: SettingsActions, desktop: bo
     commit();
   };
   for (const input of [enabled, start, end]) input.addEventListener('change', saveQuiet);
-
-  body.append(
+  host.append(
     el('h3', {}, 'Quiet hours'),
-    el('p', {}, 'Acts like Low power at these times: dim lights and no beeps.'),
-    el('label', { className: 'check' }, enabled, 'Use quiet hours'),
-    el('div', { className: 'row' }, el('label', {}, 'From', start), el('label', {}, 'to', end)),
+    toggle('Use quiet hours', enabled),
+    el('div', { className: 'times' }, el('label', {}, 'From', start), el('label', {}, 'To', end)),
+    el('p', {}, 'Dim lights and no beeps between these times.'),
   );
+  if (!desktop) return;
 
   const ambientOn = el('input', { type: 'checkbox', checked: state.ambient.enabled });
-  const ambientLevel = el('input', { type: 'range', min: '10', max: '100', value: String(Math.round(state.ambient.intensity * 100)) });
+  const level = el('input', { type: 'range', min: '10', max: '100', value: String(Math.round(state.ambient.intensity * 100)) });
+  const readout = el('output', {}, `${level.value}%`);
   const saveAmbient = () => {
-    state.ambient = { enabled: ambientOn.checked, intensity: Number(ambientLevel.value) / 100 };
+    readout.textContent = `${level.value}%`;
+    state.ambient = { enabled: ambientOn.checked, intensity: Number(level.value) / 100 };
     commit();
   };
   ambientOn.addEventListener('change', saveAmbient);
-  ambientLevel.addEventListener('input', saveAmbient);
-  if (desktop) body.append(
+  level.addEventListener('input', saveAmbient);
+  host.append(
     el('h3', {}, 'Ambient lighting'),
-    el('p', {}, 'Lights the front of the device with the colour of the screen around it, or a soft white lamp when the screen is dark. It samples the screen a little over once a second while the device is open, so leave it off to save resources.'),
-    el('label', { className: 'check' }, ambientOn, 'Use ambient lighting'),
-    el('label', { className: 'range' }, 'Strength', ambientLevel),
+    toggle('Use ambient lighting', ambientOn),
+    el('label', { className: 'range' }, 'Strength', level, readout),
+    el('p', {}, 'Lights the device with the colour of your screen.'),
   );
+}
 
-  const presets = el('div', { className: 'presets' });
-  for (const preset of KEY_PRESETS) {
-    const button = el('button', { title: preset.keys.join(', ') }, preset.name);
+// -= Names Tab =-
+function fillNames(host: HTMLElement, actions: SettingsActions): void {
+  const buttons = KEY_PRESETS.map((preset) => {
+    const button = el('button', { className: 'preset' }, el('b', {}, preset.name), el('span', {}, preset.keys.join(', ')));
     button.addEventListener('click', () => actions.applyKeys(preset.keys.map((k) => k.slice(0, KEY_MAX))));
-    presets.append(button);
-  }
-  body.append(
-    el('h3', {}, 'Key presets'),
-    el('p', {}, 'Fills Your Key with a set of five names. You can still rename any row.'),
-    presets,
-  );
+    return button;
+  });
+  refreshNames = () =>
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(KEY_PRESETS[i].keys.every((k, row) => k === state.yourKey[row]))));
+  refreshNames();
+  host.append(el('h3', {}, 'Slider names'), ...buttons, el('p', {}, 'You can rename any row in Your Key.'));
+}
 
-  if (desktop) body.append(
-    el('h3', {}, 'Shortcuts'),
-    el('p', {}, 'Ctrl+Alt+W slides the device in or out from anywhere. Drag the tab to move it along the edge, or across to the other side.'),
-    el('p', {}, 'The tray icon has power, mute, quiet hours, start with computer and quit.'),
-  );
-
+// -= App Tab =-
+function fillApp(host: HTMLElement, desktop: boolean): void {
   if (isTauri()) {
     const updates = el('div');
-    body.append(updates);
+    host.append(updates);
     void fillUpdates(updates, desktop).catch(() => {});
   }
+  if (!desktop) return;
+  const keys = [
+    ['Slide in or out', 'Ctrl+Alt+W'],
+    ['Mood history', 'H'],
+    ['Settings', 'Comma, or right-click the tab'],
+    ['Move the device', 'Drag the tab'],
+  ];
+  host.append(
+    el('h3', {}, 'Shortcuts'),
+    el('dl', {}, ...keys.map(([what, how]) => el('div', {}, el('dt', {}, what), el('dd', {}, how)))),
+    el('p', {}, 'Power, mute and start with computer are in the tray menu.'),
+  );
+}
+
+// -= Open =-
+export function openSettings(panel: Popout, actions: SettingsActions, desktop: boolean): void {
+  const tabs: Tab[] = [
+    { id: 'lights', label: 'Lights', fill: (host) => fillLights(host, desktop) },
+    { id: 'names', label: 'Names', fill: (host) => fillNames(host, actions) },
+    { id: 'devices', label: 'Devices', fill: (host) => host.append(...devicesSection(actions)) },
+  ];
+  if (desktop || isTauri()) tabs.push({ id: 'app', label: 'App', fill: (host) => fillApp(host, desktop) });
+  panel.openTabs('Settings', tabs, lastTab, (id) => (lastTab = id));
 }
