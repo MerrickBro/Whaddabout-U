@@ -15,14 +15,16 @@ const SHEET = { w: 30, h: 16 };
 const STEP_S = 0.12;
 const STEP_SHARE = 0.4;
 const SETTLED = 1.5;
-const DIMMEST = 72;
-const BRIGHTEST = 205;
+const DIMMEST = 24;
+const BRIGHTEST = 225;
 
 // -= Studio =-
 function studio(x: number, y: number): number {
   const u = x / (PIXELS.w - 1);
   const v = y / (PIXELS.h - 1);
-  return 70 + 120 * Math.exp(-(((u + v * 0.35 - 0.5) / 0.22) ** 2)) + 30 * (1 - v);
+  const across = u + v * 0.35 - 0.86;
+  const band = (at: number, width: number) => Math.exp(-(((across - at) / width) ** 2));
+  return 40 + 190 * band(0, 0.07) + 110 * band(0.17, 0.025) + 40 * (1 - v);
 }
 
 // -= Create =-

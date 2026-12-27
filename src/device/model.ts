@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { FINISH } from './textures';
-import { evenScale, material } from './finish';
+import { gloss } from './finish';
 import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type Power } from './state';
 import {
   PALETTE,
@@ -79,11 +78,11 @@ const LED_FLASH: Record<Flash, THREE.Color> = {
 const LED_LEVEL: Record<Power, number> = { on: 1, low: 0.3, off: 0 };
 
 const mat = {
-  body: material(FINISH, 'shell'),
-  panel: material(FINISH, 'panel'),
-  well: material(FINISH, 'well'),
-  knob: material(FINISH, 'knob'),
-  track: material(FINISH, 'track'),
+  body: gloss('shell'),
+  panel: gloss('panel'),
+  well: gloss('well'),
+  knob: gloss('knob'),
+  track: gloss('track'),
   band: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   indicator: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   hidden: new THREE.MeshBasicMaterial({ visible: false }),
@@ -100,12 +99,11 @@ function outlined(mesh: THREE.Mesh): THREE.Mesh {
 }
 
 function box(w: number, h: number, d: number, material: THREE.Material): THREE.Mesh {
-  return outlined(new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, d)), material));
+  return outlined(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
 }
 
 function plane(w: number, h: number, material: THREE.Material, edged = true): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
-  if (Object.values(mat).includes(material as never)) evenScale(mesh.geometry);
   return edged ? outlined(mesh) : mesh;
 }
 
@@ -138,7 +136,7 @@ function plateFrame(y: number): THREE.Group {
     [rim, PLATE.wellH, PLATE.wellW / 2 + rim / 2, y],
   ];
   for (const [w, h, x, py] of pieces) {
-    const piece = new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, PLATE_DEPTH)), mat.panel);
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, PLATE_DEPTH), mat.panel);
     piece.position.set(x, py, z);
     group.add(piece);
   }

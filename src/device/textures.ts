@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 
-import { FINISHES, type FinishName } from './finish';
-
 // --== VARIABLES ==--
-export const FINISH: FinishName = (import.meta.env.DEV && (new URLSearchParams(location.search).get('finish') as FinishName)) || 'metal';
 export const PALETTE = {
-  line: FINISHES[FINISH].line,
+  line: '#f0f0f0',
   hatch: '#5c5c5c',
   lime: '#ccff99',
 };
