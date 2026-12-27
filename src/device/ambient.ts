@@ -7,7 +7,6 @@ export interface AmbientSample {
   b: number;
   luminance: number;
   vivid: boolean;
-  image?: number[] | null;
 }
 
 export interface AmbientRig {

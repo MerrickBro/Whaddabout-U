@@ -18,7 +18,7 @@ const LOOKS = {
 } satisfies Record<string, Look>;
 
 // -= Gloss =-
-export function gloss(part: keyof typeof LOOKS): THREE.Material {
+export function gloss(part: keyof typeof LOOKS): THREE.MeshPhysicalMaterial {
   const look: Look = LOOKS[part];
   return new THREE.MeshPhysicalMaterial({
     color: look.color,

@@ -1,28 +1,29 @@
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager};
 use xcap::image::RgbaImage;
 use xcap::Monitor;
 
 // --== VARIABLES ==--
 const INTERVAL: Duration = Duration::from_millis(700);
+const MIRROR_INTERVAL: Duration = Duration::from_millis(250);
 const COLUMNS: u32 = 96;
 const BINS: usize = 12;
 const NEAR_WEIGHT: f32 = 8.0;
 const NEAR_MARGIN: (f32, f32) = (0.8, 0.12);
 const VIVID_SATURATION: f32 = 0.28;
 const VIVID_SHARE: f32 = 0.12;
-const THUMB: (u32, u32) = (64, 36);
-const THUMB_TAPS: u32 = 4;
+const MAX_EDGE: u32 = 768;
 
-#[derive(Default)]
-pub struct Ambient {
-    pub enabled: AtomicBool,
-    pub reflect: AtomicBool,
-    pub span: Mutex<(f64, f64)>,
+pub type Ambient = Mutex<Option<Capture>>;
+
+#[derive(Clone)]
+pub struct Capture {
+    pub span: (f64, f64),
+    pub frames: Option<Channel<Response>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -32,7 +33,6 @@ pub struct Sample {
     b: f32,
     luminance: f32,
     vivid: bool,
-    image: Option<Vec<u8>>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -46,18 +46,24 @@ struct Bin {
 // -= Spawn =-
 pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
     thread::spawn(move || loop {
-        if state.enabled.load(Ordering::Relaxed) {
-            let span = *state.span.lock().unwrap();
-            if let Some(sample) = sample(&app, span, state.reflect.load(Ordering::Relaxed)) {
+        let capture = state.lock().unwrap().clone();
+        let mut interval = INTERVAL;
+        if let Some(capture) = capture {
+            let reflecting = capture.frames.is_some();
+            if let Some(sample) = sample(&app, capture) {
                 let _ = app.emit_to("main", "ambient", sample);
+                if reflecting {
+                    interval = MIRROR_INTERVAL;
+                }
             }
         }
-        thread::sleep(INTERVAL);
+        thread::sleep(interval);
     });
 }
 
 // -= Sample =-
-fn sample(app: &AppHandle, span: (f64, f64), reflect: bool) -> Option<Sample> {
+fn sample(app: &AppHandle, capture: Capture) -> Option<Sample> {
+    let span = capture.span;
     let window = app.get_webview_window("main")?;
     let pos = window.outer_position().ok()?;
     let size = window.outer_size().ok()?;
@@ -77,32 +83,49 @@ fn sample(app: &AppHandle, span: (f64, f64), reflect: bool) -> Option<Sample> {
         (left + (span.1 * scale) as f32 - sx) / sw,
         (pos.y as f32 + size.height as f32 - sy) / sh,
     ];
-    let mut sample = analyze(&image, win)?;
-    sample.image = reflect.then(|| thumbnail(&image, win));
-    Some(sample)
+    if let Some(frames) = capture.frames {
+        let _ = frames.send(Response::new(thumbnail(&image, win)));
+    }
+    analyze(&image, win)
 }
 
 // -= Thumbnail =-
 fn thumbnail(image: &RgbaImage, win: [f32; 4]) -> Vec<u8> {
     let (w, h) = image.dimensions();
-    let beside = if win[0] > 1.0 - win[2] { win[0] - 0.01 } else { win[2] + 0.01 };
-    let mut out = Vec::with_capacity((THUMB.0 * THUMB.1 * 3) as usize);
-    for ty in 0..THUMB.1 {
-        for tx in 0..THUMB.0 {
-            let mut sum = [0u32; 3];
-            for tap in 0..THUMB_TAPS * THUMB_TAPS {
-                let ox = ((tap % THUMB_TAPS) as f32 + 0.5) / THUMB_TAPS as f32;
-                let oy = ((tap / THUMB_TAPS) as f32 + 0.5) / THUMB_TAPS as f32;
-                let (mut fx, fy) = ((tx as f32 + ox) / THUMB.0 as f32, (ty as f32 + oy) / THUMB.1 as f32);
-                if fx >= win[0] && fx <= win[2] && fy >= win[1] && fy <= win[3] {
-                    fx = beside.clamp(0.0, 1.0);
-                }
-                let p = image.get_pixel(((fx * w as f32) as u32).min(w - 1), ((fy * h as f32) as u32).min(h - 1)).0;
-                for (total, channel) in sum.iter_mut().zip(p) {
-                    *total += channel as u32;
+    let scale = (MAX_EDGE as f32 / w.max(h) as f32).min(1.0);
+    let width = ((w as f32 * scale).round() as u32).max(1);
+    let height = ((h as f32 * scale).round() as u32).max(1);
+    let left = (win[0] * width as f32).floor() as i32;
+    let top = (win[1] * height as f32).floor() as i32;
+    let right = (win[2] * width as f32).ceil() as i32;
+    let bottom = (win[3] * height as f32).ceil() as i32;
+    let on_right = left > width as i32 - right;
+
+    let mut out = Vec::with_capacity((4 + width * height * 4) as usize);
+    out.extend((width as u16).to_le_bytes());
+    out.extend((height as u16).to_le_bytes());
+    for y in 0..height {
+        for x in 0..width {
+            let (mut px, py) = (x as i32, y as i32);
+            if px >= left && px < right && py >= top && py < bottom {
+                px = if on_right { 2 * left - 1 - px } else { 2 * right - px };
+                if px < 0 || px >= width as i32 || (px >= left && px < right) {
+                    out.extend([0, 0, 0, 255]);
+                    continue;
                 }
             }
-            out.extend(sum.map(|total| (total / (THUMB_TAPS * THUMB_TAPS)) as u8));
+            let mut sum = [0u16; 3];
+            for dy in [1, 3] {
+                let sy = (4 * y + dy) * h / (4 * height);
+                for dx in [1, 3] {
+                    let sx = (4 * px as u32 + dx) * w / (4 * width);
+                    for (total, channel) in sum.iter_mut().zip(image.get_pixel(sx, sy).0) {
+                        *total += channel as u16;
+                    }
+                }
+            }
+            out.extend(sum.map(|total| (total / 4) as u8));
+            out.push(255);
         }
     }
     out
@@ -159,7 +182,7 @@ fn analyze(image: &RgbaImage, win: [f32; 4]) -> Option<Sample> {
     } else {
         (1.0, 1.0, 1.0)
     };
-    Some(Sample { r, g, b, luminance: light / total, vivid, image: None })
+    Some(Sample { r, g, b, luminance: light / total, vivid })
 }
 
 // -= Hue =-
@@ -217,8 +240,22 @@ mod tests {
     #[test]
     fn thumbnail_shows_the_screen_without_the_device() {
         let t = thumbnail(&screen(|x, y| if x >= 480 && y >= 144 { [255, 0, 0] } else { [10, 200, 30] }), WIN);
-        assert_eq!(t.len(), (THUMB.0 * THUMB.1 * 3) as usize);
-        assert!(t.chunks(3).all(|p| p == [10, 200, 30]));
+        assert_eq!(t.len(), 4 + 640 * 360 * 4);
+        assert!(t[4..].chunks_exact(4).all(|p| p == [10, 200, 30, 255]));
+    }
+
+    #[test]
+    fn mirror_frame_keeps_aspect_and_row_order() {
+        let image = RgbaImage::from_fn(900, 1600, |x, y| {
+            Rgba([if x < 450 { 255 } else { 0 }, if y < 800 { 255 } else { 0 }, 0, 255])
+        });
+        let t = thumbnail(&image, [2.0, 2.0, 3.0, 3.0]);
+        assert_eq!(&t[..2], &432u16.to_le_bytes());
+        assert_eq!(&t[2..4], &768u16.to_le_bytes());
+        assert_eq!(t.len(), 4 + 432 * 768 * 4);
+        assert_eq!(&t[4..8], &[255, 255, 0, 255]);
+        assert_eq!(&t[432 * 4..432 * 4 + 4], &[0, 255, 0, 255]);
+        assert_eq!(&t[t.len() - 4..], &[0, 0, 0, 255]);
     }
 
     #[test]

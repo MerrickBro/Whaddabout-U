@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gloss } from './finish';
+import type { Reflection } from './reflect';
 import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type Power } from './state';
 import {
   PALETTE,
@@ -301,7 +302,8 @@ function buildBack() {
 }
 
 // -= Build =-
-export function buildDevice(): DeviceModel {
+export function buildDevice(reflection: Reflection): DeviceModel {
+  reflection.applyTo(mat.body, mat.panel, mat.well, mat.knob);
   const root = new THREE.Group();
   const knobs: Record<Bank, THREE.Mesh[]> = { them: [], you: [] };
 
