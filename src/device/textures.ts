@@ -7,6 +7,23 @@ export const PALETTE = {
   lime: '#ccff99',
 };
 
+export const INK = new THREE.Color(1, 1, 1);
+const BASE = new THREE.Color(PALETTE.line);
+let guideInk = PALETTE.line;
+
+// -= Set Ink =-
+export function setInk(ink: string): void {
+  guideInk = ink;
+  INK.set(ink);
+  INK.setRGB(INK.r / BASE.r, INK.g / BASE.g, INK.b / BASE.b);
+}
+
+// -= Inked =-
+export function inked<T extends THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | THREE.LineBasicMaterial>(material: T): T {
+  material.color = INK;
+  return material;
+}
+
 const PX_PER_UNIT = 320;
 export const FONT_FAMILY = 'Exo';
 const FONT = `"${FONT_FAMILY}", Helvetica, Arial, sans-serif`;
@@ -61,7 +78,7 @@ export function label(text: string, w: number, h: number, opts: LabelOptions = {
     ctx.fillRect(x - half, canvas.height / 2 + size * 0.42, half * 2, Math.max(2, size * 0.08));
   }
   const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, depthWrite: false, toneMapped: false });
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), inked(material));
 }
 
 // -= Speaker Grille =-
@@ -94,7 +111,7 @@ export function dynamicLabel(
   };
   set('');
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
-  return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), material), set };
+  return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), inked(material)), set };
 }
 
 // -= Key Table =-
@@ -201,7 +218,7 @@ export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw
           ctx.fillRect(x, y - fs * 0.35, fs * 0.7, fs * 0.7);
           x += fs * 1.1;
         }
-        ctx.fillStyle = PALETTE.line;
+        ctx.fillStyle = guideInk;
         ctx.fillText(text, x, y);
       }
       y += fs * 1.38;
@@ -284,5 +301,5 @@ export function iconMesh(kind: IconKind, size: number): THREE.Mesh {
     ctx.stroke();
   }
   const material = new THREE.MeshBasicMaterial({ map: toTexture(canvas), transparent: true, toneMapped: false });
-  return new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
+  return new THREE.Mesh(new THREE.PlaneGeometry(size, size), inked(material));
 }

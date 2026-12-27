@@ -52,15 +52,17 @@ The app starts collapsed as a slim tab on the edge of the screen. Click the tab,
 | Exact values | Hover any slider to see its full name and value |
 | Poke | Tap the status LED: your partner gets a soft beep and a pink pulse, without changing any sliders |
 | Mood history | `H`, or **Mood history** in the tray menu: a chart per slider for the last 7 or 30 days |
-| Settings | Right-click the tab, `,`, or **Settings** in the tray menu. A panel slides out from the side of the device with four tabs: **Lights** (quiet hours, screen reflections, ambient lighting), **Names** (slider name presets), **Devices** and **App** (updates, shortcuts) |
+| Settings | Right-click the tab, `,`, or **Settings** in the tray menu. A panel slides out from the side of the device with six tabs: **Look** (finish, colour of the lines and text, size, resting angle), **Lights** (status light, quiet hours, screen reflections, ambient lighting), **Sound** (volume, tone, what beeps), **Names** (slider name presets), **Devices** and **App** (updates, sliding, shortcuts) |
 | Slide in / out | `Ctrl+Alt+W` from anywhere, or click the tray icon |
 | Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or **Quit** in the tray menu |
 
 Next to **Them** the device shows how long ago your partner last sent. The tray menu also has mute, the power switch, quiet hours and start with computer.
 
-**Reflect your screen** (Settings, off by default) makes the device a real mirror standing against your monitor. Every surface shows the exact spot on the screen a mirror at that angle would, so a side facing you shows nothing and a side turned toward the screen shows what's next to it. Past the monitor's edge the picture carries on, mirrored, and fades out. The part of the screen hidden behind the device is filled in from around it. The picture refreshes several times a second while the device is open and powered on. It is at most 1280 pixels on its longer side, stays in memory on your computer and is never saved or sent.
+**Reflect your screen** (Settings, off by default) makes the device a real mirror standing against your monitor. Every surface shows the exact spot on the screen a mirror at that angle would, so a side facing you shows nothing and a side turned toward the screen shows what's next to it. Past the monitor's edge the picture carries on, mirrored, and fades out. The part of the screen hidden behind the device is filled in from around it. The picture refreshes up to 5, 10, 15 or 30 times a second (10 to start with) while the device is open and powered on. Higher rates use more processor. Its strength is adjustable, and it can be dimmed behind the guide and key tables. It is at most 1280 pixels on its longer side, stays in memory on your computer and is never saved or sent.
 
 **Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. The screen's light falls on the front of the device: a coloured screen tints it in the dominant colour, a bright neutral screen lights it white (brighter screens light it more), and on a dark screen a soft white front lamp illuminates it. Nothing is drawn on the desktop around it. On macOS it asks once for Screen Recording permission.
+
+**Angle** (Settings, Look): turn the device how you like it and press **Rest at this angle**. It can turn back to that angle by itself after 10 seconds, 30 seconds or a minute. **Sliding** (Settings, App) sets how fast it slides, whether it slides out for new updates, and whether it slides away when left alone.
 
 **Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
 

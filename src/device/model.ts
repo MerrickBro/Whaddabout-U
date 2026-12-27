@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { gloss } from './finish';
+import { dress, evenScale, material } from './finish';
 import type { Reflection } from './reflect';
-import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type Power } from './state';
+import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type LookSettings, type Power } from './state';
 import {
   PALETTE,
   dynamicLabel,
@@ -10,6 +10,8 @@ import {
   keyTableTexture,
   label,
   iconMesh,
+  inked,
+  setInk,
   syncFaceTexture,
   type GuideLine,
 } from './textures';
@@ -33,6 +35,7 @@ export interface DeviceModel {
   setGuide(lines: GuideLine[]): void;
   setLed(led: Led, linked: boolean): void;
   setLastSent(text: string): void;
+  setLook(look: LookSettings): void;
   update(dt: number): void;
 }
 
@@ -79,15 +82,16 @@ const LED_FLASH: Record<Flash, THREE.Color> = {
 const LED_LEVEL: Record<Power, number> = { on: 1, low: 0.3, off: 0 };
 
 const mat = {
-  body: gloss('shell'),
-  panel: gloss('panel'),
-  well: gloss('well'),
-  knob: gloss('knob'),
-  track: gloss('track'),
+  body: material(),
+  panel: material(),
+  well: material(),
+  knob: material(),
+  track: material(),
   band: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   indicator: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   hidden: new THREE.MeshBasicMaterial({ visible: false }),
   line: new THREE.LineBasicMaterial({ color: PALETTE.line }),
+  shade: new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.68, depthWrite: false, visible: false }),
   notch: new THREE.LineBasicMaterial({ color: '#9a9a9a' }),
 };
 
@@ -100,12 +104,21 @@ function outlined(mesh: THREE.Mesh): THREE.Mesh {
 }
 
 function box(w: number, h: number, d: number, material: THREE.Material): THREE.Mesh {
-  return outlined(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
+  return outlined(new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, d)), material));
 }
 
 function plane(w: number, h: number, material: THREE.Material, edged = true): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  if (material instanceof THREE.MeshPhysicalMaterial) evenScale(mesh.geometry);
   return edged ? outlined(mesh) : mesh;
+}
+
+// -= Text Shade =-
+function shade(w: number, h: number): THREE.Mesh {
+  const mesh = plane(w, h, mat.shade, false);
+  mesh.raycast = () => {};
+  mesh.renderOrder = -1;
+  return mesh;
 }
 
 function tag<T extends THREE.Object3D>(obj: T, part: Part, extra: Record<string, unknown> = {}): T {
@@ -137,7 +150,7 @@ function plateFrame(y: number): THREE.Group {
     [rim, PLATE.wellH, PLATE.wellW / 2 + rim / 2, y],
   ];
   for (const [w, h, x, py] of pieces) {
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, PLATE_DEPTH), mat.panel);
+    const piece = new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, PLATE_DEPTH)), mat.panel);
     piece.position.set(x, py, z);
     group.add(piece);
   }
@@ -257,7 +270,7 @@ function buildLeft() {
   connect.add(connectLabel.mesh);
   group.add(connect);
 
-  const face = new THREE.MeshBasicMaterial({ map: syncFaceTexture(1, SYNC.h, 5, SYNC_STEPS), transparent: true, toneMapped: false });
+  const face = inked(new THREE.MeshBasicMaterial({ map: syncFaceTexture(1, SYNC.h, 5, SYNC_STEPS), transparent: true, toneMapped: false }));
   facing(plane(1, SYNC.h, face, false), 0, SYNC.y);
 
   facing(tag(plane(1, SYNC.h, mat.hidden, false), 'pattern'), 0, SYNC.y, 0.001);
@@ -270,9 +283,11 @@ function buildLeft() {
 
   const yours = keyTableTexture(KEY_TABLE.w, KEY_TABLE.h, 'Your Key');
   const theirs = keyTableTexture(KEY_TABLE.w, KEY_TABLE.h, 'Their Key');
-  const tableMat = (t: THREE.Texture) => new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false });
+  const tableMat = (t: THREE.Texture) => inked(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
   facing(tag(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(yours.texture), false), 'key'), 0, KEY_TABLE.yours);
   facing(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(theirs.texture), false), 0, KEY_TABLE.theirs);
+
+  for (const y of [KEY_TABLE.yours, KEY_TABLE.theirs]) facing(shade(KEY_TABLE.w, KEY_TABLE.h), 0, y, -0.001);
 
   return { group, connect, connectLabel, yours, theirs };
 }
@@ -288,6 +303,9 @@ function buildBack() {
 
   const guide = guideTexture(2.2);
   facing(plane(2.2, 2.2, new THREE.MeshStandardMaterial({ map: guide.texture, transparent: true, depthWrite: false, roughness: 0.9 })), 0, 0.6);
+  const guideShade = shade(2.2, 2.2);
+  facing(guideShade, 0, 0.6);
+  guideShade.position.z = -FRONT - 0.001;
   facing(label('MerrickBro 2026', 1.6, 0.13, { align: 'right' }), -0.33, -1.69);
   facing(plane(0.4, 1.1, mat.body), SWITCH_X, -1.15);
   facing(tag(plane(0.5, 1.16, mat.hidden, false), 'switch'), SWITCH_X, -1.15);
@@ -335,7 +353,7 @@ export function buildDevice(reflection: Reflection): DeviceModel {
     root.add(icon);
   }
 
-  const grille = plane(0.8, 0.8, new THREE.MeshStandardMaterial({ map: grilleTexture(0.8), transparent: true, depthWrite: false, roughness: 0.9 }));
+  const grille = plane(0.8, 0.8, inked(new THREE.MeshStandardMaterial({ map: grilleTexture(0.8), transparent: true, depthWrite: false, roughness: 0.9 })));
   grille.rotation.x = Math.PI / 2;
   grille.position.set(-0.7, -TOP - 0.002, 0);
   root.add(grille);
@@ -364,6 +382,8 @@ export function buildDevice(reflection: Reflection): DeviceModel {
   let flashKind: Flash = 'sent';
   let linked = false;
   let clock = 0;
+  let light = 1;
+  let worn = '';
 
   return {
     root,
@@ -419,6 +439,20 @@ export function buildDevice(reflection: Reflection): DeviceModel {
       lastSent.forEach((set) => set(text));
     },
 
+    setLook(look) {
+      light = look.light;
+      if (worn !== look.finish) {
+        worn = look.finish;
+        dress(mat.body, look.finish, 'shell');
+        dress(mat.panel, look.finish, 'panel');
+        dress(mat.well, look.finish, 'well');
+        dress(mat.knob, look.finish, 'knob');
+        dress(mat.track, look.finish, 'track');
+      }
+      setInk(look.ink);
+      mat.line.color.set(look.ink);
+    },
+
     setLed(led, isLinked) {
       ledColor = new THREE.Color(LED_COLORS[led]);
       linked = isLinked;
@@ -441,20 +475,21 @@ export function buildDevice(reflection: Reflection): DeviceModel {
       mute.position.y = approach(mute.position.y, MUTE_Y + (pressed.mute > 0 ? 0.01 : 0), 40, dt);
       back.thumb.position.y = approach(back.thumb.position.y, SWITCH_Y[state.power], 28, dt);
 
+      mat.shade.visible = reflection.on && state.mirror.dimText;
       clock += dt;
       flashLeft = Math.max(0, flashLeft - dt);
       const steady = flashKind === 'crossed';
       const power = effectivePower();
       const blinking = flashLeft > 0 && power !== 'off' && (steady || flashLeft % 0.3 > 0.15);
       const breathe = linked ? 1 : 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(clock * 2.2));
-      const level = blinking ? 1 : LED_LEVEL[power] * breathe;
+      const level = (blinking ? 1 : LED_LEVEL[power] * breathe) * light;
       color.copy(blinking ? LED_FLASH[flashKind] : ledColor);
       mat.band.color.copy(LED_DARK).lerp(color, level);
       glow.color.copy(color);
       glow.intensity = level * 1.2;
 
       const soundOn = !state.muted && power !== 'off';
-      mat.indicator.color.copy(LED_DARK).lerp(new THREE.Color(PALETTE.lime), soundOn ? LED_LEVEL[power] : 0);
+      mat.indicator.color.copy(LED_DARK).lerp(new THREE.Color(PALETTE.lime), soundOn ? LED_LEVEL[power] * light : 0);
     },
   };
 }

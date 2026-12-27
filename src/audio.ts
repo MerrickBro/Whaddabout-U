@@ -1,8 +1,15 @@
+import { state, type Tone } from './device/state';
+
 // --== VARIABLES ==--
 const PITCH = 2300;
 const BEEP_LEN = 0.07;
 const BEEP_GAP = 0.16;
-const VOLUME = 0.12;
+const LOUDEST = 0.24;
+const VOICES: Record<Tone, { type: OscillatorType; pitch: number; ring: number }> = {
+  classic: { type: 'triangle', pitch: 1, ring: 0 },
+  soft: { type: 'sine', pitch: 0.35, ring: 0.08 },
+  chime: { type: 'sine', pitch: 0.5, ring: 0.55 },
+};
 
 let ctx: AudioContext | null = null;
 
@@ -18,17 +25,23 @@ export function primeAudio(): void {
 
 // -= Tone =-
 function tone(audio: AudioContext, at: number, pitch = PITCH, length = BEEP_LEN): void {
+  const voice = VOICES[state.sound.tone];
+  const volume = LOUDEST * state.sound.volume;
+  const end = at + length + voice.ring;
   const osc = audio.createOscillator();
   const gain = audio.createGain();
-  osc.type = 'triangle';
-  osc.frequency.value = pitch;
+  osc.type = voice.type;
+  osc.frequency.value = pitch * voice.pitch;
   gain.gain.setValueAtTime(0, at);
-  gain.gain.linearRampToValueAtTime(VOLUME, at + 0.005);
-  gain.gain.setValueAtTime(VOLUME, at + length - 0.015);
-  gain.gain.linearRampToValueAtTime(0, at + length);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.005);
+  if (voice.ring) gain.gain.exponentialRampToValueAtTime(0.0001, end);
+  else {
+    gain.gain.setValueAtTime(volume, end - 0.015);
+    gain.gain.linearRampToValueAtTime(0, end);
+  }
   osc.connect(gain).connect(audio.destination);
   osc.start(at);
-  osc.stop(at + length + 0.02);
+  osc.stop(end + 0.02);
 }
 
 // -= Double Beep =-

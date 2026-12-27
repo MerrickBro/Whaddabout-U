@@ -1,4 +1,5 @@
 use std::fs;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::ipc::JavaScriptChannelId;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -52,13 +53,21 @@ fn sync_tray(app: AppHandle, muted: bool, power: String, quiet: bool) -> Result<
 
 // -= Set Ambient =-
 #[tauri::command]
-fn set_ambient(webview: tauri::Webview, enabled: bool, frames: Option<JavaScriptChannelId>, x: f64, w: f64) {
+fn set_ambient(webview: tauri::Webview, enabled: bool, frames: Option<JavaScriptChannelId>, fps: u32, x: f64, w: f64) {
     if webview.label() != "main" {
         return;
     }
     if let Some(state) = webview.try_state::<Arc<ambient::Ambient>>() {
         let frames = frames.map(|id| id.channel_on(webview.clone()));
-        *state.lock().unwrap() = enabled.then_some(ambient::Capture { span: (x, w), frames });
+        *state.lock().unwrap() = enabled.then_some(ambient::Capture { span: (x, w), frames, fps, waiting: Default::default() });
+    }
+}
+
+// -= Frame Shown =-
+#[tauri::command]
+fn frame_shown(state: tauri::State<Arc<ambient::Ambient>>) {
+    if let Some(capture) = state.lock().unwrap().as_ref() {
+        let _ = capture.waiting.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
     }
 }
 
@@ -175,6 +184,7 @@ pub fn attach(builder: Builder<Wry>) -> Builder<Wry> {
             move_to,
             sync_tray,
             set_ambient,
+            frame_shown,
             quit,
             updates::update_info,
             updates::check_update,

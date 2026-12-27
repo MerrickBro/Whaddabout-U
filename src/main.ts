@@ -28,7 +28,7 @@ import {
   subscribe,
 } from './device/state';
 import { FONT_FAMILY, type GuideLine } from './device/textures';
-import { createDrawer, DEVICE_FILL, SLIDE_MS } from './drawer';
+import { createDrawer, DEVICE_FILL } from './drawer';
 import { createLink, type Link } from './link/link';
 import { openHistory } from './history';
 import { createPanel } from './panel';
@@ -99,6 +99,7 @@ function guideLines(link: Link): GuideLine[] {
 
 // -= Audible =-
 const audible = () => effectivePower() === 'on' && !state.muted;
+const connectSound = () => audible() && state.sound.connecting;
 
 // -= Time Ago =-
 function timeAgo(at: string | null): string {
@@ -148,6 +149,7 @@ async function main(): Promise<void> {
       state.tabLift = lift;
       commit();
     },
+    { size: state.look.size, slide: state.motion.slide },
     IS_MOBILE ? 'mobile' : IS_PARTNER ? 'free' : 'docked',
   );
   const closePanels = () => panels.forEach((p) => p.close());
@@ -160,7 +162,7 @@ async function main(): Promise<void> {
     closePanels();
     if (!drawer.open) {
       await drawer.toggle();
-      await new Promise((r) => setTimeout(r, SLIDE_MS));
+      await new Promise((r) => setTimeout(r, drawer.slideMs));
       if (!drawer.open) return;
     }
     openSettings(settingsPanel, settingsActions, desktop);
@@ -177,6 +179,9 @@ async function main(): Promise<void> {
       commit();
       saveKeys();
     },
+    angle: () => controls!.angle,
+    turnHome: () => controls?.home(),
+    preview: () => void (!state.muted && doubleBeep()),
     linked: () => link.status === 'paired',
     invite: () => link.invite(),
     async claim(code) {
@@ -214,7 +219,7 @@ async function main(): Promise<void> {
   function countdown(left: number): void {
     if (phase !== 'syncing' || left === 0) return;
     device.setConnectLabel(String(left));
-    if (audible()) tick();
+    if (connectSound()) tick();
     connectTimer = setTimeout(() => countdown(left - 1), 1000);
   }
 
@@ -225,12 +230,12 @@ async function main(): Promise<void> {
     void link.sync(state.preset, sliderPattern(), COUNTDOWN * 1000).then((result) => {
       if (connectTimer) clearTimeout(connectTimer);
       if (result === 'linked') {
-        if (audible()) doubleBeep();
+        if (connectSound()) doubleBeep();
         device.flash('sent');
         showResult('LINKED');
         say('Linked with your partner');
       } else {
-        if (audible()) failSound();
+        if (connectSound()) failSound();
         device.flash('error');
         showResult(result === 'offline' ? 'OFFLINE' : 'NO MATCH');
         say(result === 'offline' ? 'Offline, check your connection' : "No match, check both patterns and press together");
@@ -243,7 +248,7 @@ async function main(): Promise<void> {
     if (left === 0) {
       device.release('connect');
       void link.leave().then(() => {
-        if (audible()) tick(true);
+        if (connectSound()) tick(true);
         showResult('UNLINKED');
         say('Disconnected');
       });
@@ -366,7 +371,7 @@ async function main(): Promise<void> {
     device,
     actions,
     () => drawer.open,
-    IS_MOBILE ? { home: { yaw: 0, pitch: 0.06 }, snapFaces: true, hint: (text) => mobile?.hint(text) } : {},
+    IS_MOBILE ? { home: { yaw: 0, pitch: 0.06 }, snapFaces: true, hint: (text) => mobile?.hint(text) } : { busy: () => panels.some((p) => p.visible) },
   );
 
   // --== LINK EVENTS ==--
@@ -395,13 +400,14 @@ async function main(): Promise<void> {
     const fresh = isNewer(state.incomingAt, state.themAt) && state.incomingAt !== state.heardAt;
     if (fresh) {
       state.heardAt = state.incomingAt;
-      if (audible()) doubleBeep();
+      if (audible() && state.sound.updates) doubleBeep();
+      if (state.motion.openOnUpdate && effectivePower() === 'on' && !drawer.open) void drawer.toggle();
     }
     if (s.pokedAt && isNewer(s.pokedAt, state.pokeSeenAt)) {
       const recent = Date.now() - Date.parse(s.pokedAt) < 10 * 60000;
       if (state.pokeSeenAt || recent) {
         device.flash('poke');
-        if (audible()) tick(true);
+        if (audible() && state.sound.pokes) tick(true);
       }
       state.pokeSeenAt = s.pokedAt;
     }
@@ -428,6 +434,10 @@ async function main(): Promise<void> {
     const linked = link.status === 'paired' && link.online;
     const led = ledState();
     device.setLed(led, linked);
+    device.setLook(state.look);
+    drawer.fit({ size: state.look.size, slide: state.motion.slide });
+    stage.reflection.setStrength(state.mirror.strength);
+    document.documentElement.style.setProperty('--line', state.look.ink);
     device.setKeys(state.yourKey, state.theirKey, linked);
     device.setGuide(guideLines(link));
     const live = state.power !== 'off';
@@ -460,7 +470,7 @@ async function main(): Promise<void> {
   const syncSampling = () => {
     const reflect = reflecting();
     const want = DESKTOP_APP && drawer.visible && (ambientLevel() > 0 || reflect);
-    const next = `${want} ${reflect} ${settingsPanel.visible} ${state.tabSide}`;
+    const next = `${want} ${reflect} ${settingsPanel.visible} ${state.tabSide} ${state.look.size} ${state.mirror.fps}`;
     if (next === sampling) return;
     sampling = next;
     if (!reflect) stage.reflection.clear();
@@ -469,9 +479,11 @@ async function main(): Promise<void> {
     frames = channel;
     if (channel)
       channel.onmessage = (frame) => {
-        if (frames === channel && reflecting()) stage.reflection.show(frame);
+        if (frames !== channel) return;
+        if (reflecting()) stage.reflection.show(frame);
+        void invoke('frame_shown').catch(() => {});
       };
-    void invoke('set_ambient', { enabled: want, frames, ...drawer.span(settingsPanel.visible) }).catch(() => {});
+    void invoke('set_ambient', { enabled: want, frames, fps: state.mirror.fps, ...drawer.span(settingsPanel.visible) }).catch(() => {});
   };
   let reportedOpen = false;
   const syncOpen = () => {
@@ -523,12 +535,21 @@ async function main(): Promise<void> {
     });
   }
 
+  // --== SLIDE AWAY ==--
+  let active = performance.now();
+  for (const type of ['pointerdown', 'pointermove', 'keydown']) window.addEventListener(type, () => (active = performance.now()), { capture: true });
+  const slideAway = (now: number) => {
+    if (!drawer.open || panels.some((p) => p.visible) || phase !== 'idle') active = now;
+    if (state.motion.closeAfter && now - active > state.motion.closeAfter * 60000) void drawer.collapse();
+  };
+
   let last = performance.now();
   const loop = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     syncSampling();
     syncOpen();
+    if (!IS_MOBILE && !IS_PARTNER) slideAway(now);
     if (drawer.visible) {
       controls?.update(dt);
       device.update(dt);

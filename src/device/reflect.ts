@@ -3,6 +3,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // --== TYPES ==--
 export interface Reflection {
+  readonly on: boolean;
+  setStrength(strength: number): void;
   applyTo(device: THREE.Object3D, ...materials: THREE.MeshPhysicalMaterial[]): void;
   aim(camera: THREE.PerspectiveCamera): void;
   show(frame: ArrayBuffer): void;
@@ -62,6 +64,7 @@ const UNIFORMS = /* glsl */ `
   uniform mat4 monitorMatrix;
   uniform vec4 monitorHole;
   uniform float monitorOn;
+  uniform float mirrorAmount;
   uniform float monitorZ;
 
   vec4 beside(vec2 uv, float gap, float lod) {
@@ -90,7 +93,7 @@ const MIRROR = /* glsl */ `
     vec2 down = dFdy(uv) * 0.7;
     float past = length(max(max(-uv, uv - 1.0), 0.0));
     uv = 1.0 - abs(1.0 - mod(uv, 2.0));
-    float amount = monitorOn * material.clearcoat * smoothstep(0.0, 0.02, -ray.z) * (1.0 - smoothstep(0.0, ${PAST_EDGE.toFixed(2)}, past));
+    float amount = monitorOn * mirrorAmount * smoothstep(0.0, 0.02, -ray.z) * (1.0 - smoothstep(0.0, ${PAST_EDGE.toFixed(2)}, past));
     if (amount > 0.0) {
       bool covered = all(greaterThan(uv, monitorHole.xy)) && all(lessThan(uv, monitorHole.zw));
       vec3 light = covered ? behindDevice(uv) : textureGrad(monitorMap, uv, across, down).rgb;
@@ -115,6 +118,7 @@ export function createReflection(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   const toScreen = new THREE.Matrix4();
   const corner = new THREE.Vector4();
   let root: THREE.Object3D | null = null;
+  let strength = 1;
   let boxes: { at: number; box: [number, number, number, number] }[] = [];
 
   // -= Device Outline =-
@@ -139,11 +143,20 @@ export function createReflection(renderer: THREE.WebGLRenderer, scene: THREE.Sce
   }
 
   return {
+    get on() {
+      return uniforms.monitorOn.value > 0;
+    },
+
+    setStrength(next) {
+      strength = next;
+      if (uniforms.monitorOn.value) uniforms.monitorOn.value = strength;
+    },
+
     applyTo(device, ...materials) {
       root = device;
       for (const material of materials) {
         material.onBeforeCompile = (shader) => {
-          Object.assign(shader.uniforms, uniforms);
+          Object.assign(shader.uniforms, uniforms, { mirrorAmount: material.userData.mirror });
           shader.fragmentShader =
             UNIFORMS + shader.fragmentShader.replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\n' + MIRROR);
         };
@@ -191,7 +204,7 @@ export function createReflection(renderer: THREE.WebGLRenderer, scene: THREE.Sce
         texture.image.data = pixels;
       }
       texture.needsUpdate = true;
-      uniforms.monitorOn.value = 1;
+      uniforms.monitorOn.value = strength;
       if (boxes.length)
         uniforms.monitorHole.value.set(
           Math.min(...boxes.map((b) => b.box[0])) - MARGIN,

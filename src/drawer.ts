@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { currentMonitor, cursorPosition, getCurrentWindow, primaryMonitor } from '@tauri-apps/api/window';
-import type { Side } from './device/state';
+import type { Side, Slide } from './device/state';
 
 // --== VARIABLES ==--
 export const DEVICE_SCREEN_RATIO = 0.48;
@@ -11,7 +11,7 @@ const TAB_RAISE = 0.3;
 const DEFAULT_LIFT = 12;
 const DRAG_THRESHOLD = 6;
 const STAGE_ASPECT = 0.72;
-export const SLIDE_MS = 420;
+const SLIDE_MS: Record<Slide, number> = { slow: 900, normal: 420, fast: 180 };
 const POP_W = 372;
 const POP_TUCK = 0.08;
 const POP_GAP = 8;
@@ -22,9 +22,16 @@ export interface Placement {
   lift: number | null;
 }
 
+export interface Fit {
+  size: number;
+  slide: Slide;
+}
+
 export interface Drawer {
   readonly open: boolean;
   readonly visible: boolean;
+  readonly slideMs: number;
+  fit(next: Fit): void;
   toggle(): Promise<void>;
   collapse(): Promise<void>;
   span(popped: boolean): { x: number; w: number };
@@ -87,7 +94,7 @@ function freeDrawer(app: HTMLElement, mobile: boolean): Drawer {
   document.documentElement.classList.add(mobile ? 'mobile' : 'free');
   app.classList.add('open');
   if (isTauri()) void getCurrentWindow().show().catch(() => {});
-  return { open: true, visible: true, toggle: async () => {}, collapse: async () => {}, span: () => ({ x: 0, w: window.innerWidth }) };
+  return { open: true, visible: true, slideMs: 0, fit: () => {}, toggle: async () => {}, collapse: async () => {}, span: () => ({ x: 0, w: window.innerWidth }) };
 }
 
 // -= Create =-
@@ -97,6 +104,7 @@ export async function createDrawer(
   hitsDevice: HitTest,
   placement: Placement,
   onPlace: (placement: Placement) => void,
+  start: Fit,
   mode: 'docked' | 'free' | 'mobile' = 'docked',
 ): Promise<Drawer> {
   if (mode !== 'docked') return freeDrawer(app, mode === 'mobile');
@@ -107,23 +115,37 @@ export async function createDrawer(
 
   // -= Layout =-
   const screen = await readScreen();
-  const stageH = Math.round((screen.height * DEVICE_SCREEN_RATIO) / DEVICE_FILL);
-  const stageW = Math.round(stageH * STAGE_ASPECT);
-  const tabBottom = Math.round(stageH * TAB_RAISE - TAB.h / 2);
-  const deviceW = stageW + TAB.w;
-  const tuck = Math.round(stageW * POP_TUCK);
-  const popW = Math.min(POP_W, screen.right - screen.left - deviceW + tuck - POP_GAP);
-  const w = deviceW + popW - tuck + POP_GAP;
-  const h = Math.max(stageH, tabBottom + TAB.h);
-  const maxLift = Math.max(0, screen.bottom - screen.top - h);
+  let size = 0;
+  let slideMs = 0;
+  let deviceW = 0;
+  let w = 0;
+  let h = 0;
+  let maxLift = 0;
+
+  // -= Measure =-
+  function measure(next: Fit): void {
+    size = next.size;
+    slideMs = SLIDE_MS[next.slide];
+    const stageH = Math.round(Math.min((screen.height * DEVICE_SCREEN_RATIO * size) / DEVICE_FILL, screen.bottom - screen.top));
+    const stageW = Math.round(stageH * STAGE_ASPECT);
+    const tabBottom = Math.round(stageH * TAB_RAISE - TAB.h / 2);
+    deviceW = stageW + TAB.w;
+    const tuck = Math.round(stageW * POP_TUCK);
+    const popW = Math.min(POP_W, screen.right - screen.left - deviceW + tuck - POP_GAP);
+    w = deviceW + popW - tuck + POP_GAP;
+    h = Math.max(stageH, tabBottom + TAB.h);
+    maxLift = Math.max(0, screen.bottom - screen.top - h);
+    root.setProperty('--tab-bottom', `${tabBottom}px`);
+    root.setProperty('--slide-ms', `${slideMs}ms`);
+    root.setProperty('--pop-w', `${popW}px`);
+    root.setProperty('--pop-tuck', `${tuck}px`);
+    root.setProperty('--stage-w', `${stageW}px`);
+    root.setProperty('--stage-h', `${stageH}px`);
+  }
+
+  measure(start);
   root.setProperty('--tab-w', `${TAB.w}px`);
   root.setProperty('--tab-h', `${TAB.h}px`);
-  root.setProperty('--tab-bottom', `${tabBottom}px`);
-  root.setProperty('--slide-ms', `${SLIDE_MS}ms`);
-  root.setProperty('--pop-w', `${popW}px`);
-  root.setProperty('--pop-tuck', `${tuck}px`);
-  root.setProperty('--stage-w', `${stageW}px`);
-  root.setProperty('--stage-h', `${stageH}px`);
 
   let side = placement.side;
   let lift = clamp(placement.lift ?? DEFAULT_LIFT, 0, maxLift);
@@ -148,6 +170,17 @@ export async function createDrawer(
       placing = false;
       void invoke('move_to', { x: frameX(), y: frameY() });
     });
+  }
+
+  // -= Fit =-
+  function fit(next: Fit): void {
+    const resized = next.size !== size;
+    if (!resized && SLIDE_MS[next.slide] === slideMs) return;
+    measure(next);
+    if (!resized) return;
+    lift = clamp(placement.lift ?? DEFAULT_LIFT, 0, maxLift);
+    if (isTauri()) void invoke('set_frame', { x: frameX(), y: frameY(), w, h });
+    else place();
   }
 
   // -= Solid Areas =-
@@ -176,7 +209,7 @@ export async function createDrawer(
     open = false;
     app.classList.remove('open');
     tab.setAttribute('aria-label', 'Open device');
-    await wait(SLIDE_MS);
+    await wait(slideMs);
     visible = false;
     busy = false;
   }
@@ -207,7 +240,8 @@ export async function createDrawer(
   const endDrag = () => {
     if (drag?.moved) {
       suppressClick = true;
-      onPlace({ side, lift });
+      placement = { side, lift };
+      onPlace(placement);
     }
     drag = null;
   };
@@ -241,6 +275,10 @@ export async function createDrawer(
     get visible() {
       return visible;
     },
+    get slideMs() {
+      return slideMs;
+    },
+    fit,
     toggle,
     collapse,
     span: (popped) => (popped ? { x: 0, w } : { x: side === 'left' ? 0 : w - deviceW, w: deviceW }),

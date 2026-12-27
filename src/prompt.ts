@@ -8,6 +8,7 @@ export interface PromptOptions {
 }
 
 export interface Prompt {
+  readonly visible: boolean;
   open(options: PromptOptions): void;
   close(): void;
   contains(clientX: number, clientY: number): boolean;
@@ -71,6 +72,9 @@ export function createPrompt(host: HTMLElement): Prompt {
   });
 
   return {
+    get visible() {
+      return !panel.hidden;
+    },
     open,
     close,
     contains(x, y) {
