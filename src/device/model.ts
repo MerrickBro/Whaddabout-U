@@ -303,8 +303,8 @@ function buildBack() {
 
 // -= Build =-
 export function buildDevice(reflection: Reflection): DeviceModel {
-  reflection.applyTo(mat.body, mat.panel, mat.well, mat.knob);
   const root = new THREE.Group();
+  reflection.applyTo(root, mat.body, mat.panel, mat.well, mat.knob);
   const knobs: Record<Bank, THREE.Mesh[]> = { them: [], you: [] };
 
   root.add(box(SIZE.w, SIZE.h, SIZE.d, mat.body));
