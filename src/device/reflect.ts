@@ -3,106 +3,115 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // --== TYPES ==--
 export interface Reflection {
-  show(rgb: number[]): void;
+  applyTo(...materials: THREE.MeshPhysicalMaterial[]): void;
+  show(frame: ArrayBuffer): void;
   clear(): void;
-  update(dt: number): void;
 }
-
-// --== VARIABLES ==--
-const PIXELS = { w: 64, h: 36 };
-const SCREEN = { w: 2.5, h: 2.5, x: -2.75, y: 2.7, z: 2.1, glow: 6 };
-const SHEET = { w: 30, h: 16 };
-const STEP_S = 0.12;
-const STEP_SHARE = 0.4;
-const SETTLED = 1.5;
-const DIMMEST = 24;
-const BRIGHTEST = 225;
 
 // -= Studio =-
-function studio(x: number, y: number): number {
-  const u = x / (PIXELS.w - 1);
-  const v = y / (PIXELS.h - 1);
-  const across = u + v * 0.35 - 0.86;
-  const band = (at: number, width: number) => Math.exp(-(((across - at) / width) ** 2));
-  return 40 + 190 * band(0, 0.07) + 110 * band(0.17, 0.025) + 40 * (1 - v);
-}
-
-// -= Create =-
-export function createReflection(renderer: THREE.WebGLRenderer, scene: THREE.Scene): Reflection {
-  const size = PIXELS.w * PIXELS.h;
-  const now = new Float32Array(size * 4);
-  const goal = new Float32Array(size * 4);
-  const pixels = new Uint8Array(size * 4).fill(255);
-  const texture = new THREE.DataTexture(pixels, PIXELS.w, PIXELS.h);
+function studio(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const w = 64;
+  const h = 36;
+  const pixels = new Uint8Array(w * h * 4).fill(255);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = y / (h - 1);
+      const across = x / (w - 1) + v * 0.35 - 0.86;
+      const band = (at: number, width: number) => Math.exp(-(((across - at) / width) ** 2));
+      const level = 40 + 190 * band(0, 0.07) + 110 * band(0.17, 0.025) + 40 * (1 - v);
+      const i = ((h - 1 - y) * w + x) * 4;
+      pixels.fill(24 + (level / 255) * 201, i, i + 3);
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, w, h);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-  texture.repeat.set(SHEET.w / SCREEN.w, SHEET.h / SCREEN.h);
-  texture.offset.set(0.5 - (SHEET.w / 2 + SCREEN.x) / SCREEN.w, 0.5 - (SHEET.h / 2 + SCREEN.y) / SCREEN.h);
+  texture.repeat.set(30 / 2.5, 16 / 2.5);
+  texture.offset.set(0.5 - (15 - 2.75) / 2.5, 0.5 - (8 + 2.7) / 2.5);
+  texture.needsUpdate = true;
 
   const room = new RoomEnvironment();
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(SHEET.w, SHEET.h),
-    new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setScalar(SCREEN.glow), side: THREE.DoubleSide, toneMapped: false }),
+  const light = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 16),
+    new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color().setScalar(6), side: THREE.DoubleSide, toneMapped: false }),
   );
-  screen.position.z = SCREEN.z;
-  room.add(screen);
+  light.position.z = 2.1;
+  room.add(light);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let target: THREE.WebGLRenderTarget | null = null;
-  let live = false;
-  let moving = false;
-  let wait = 0;
+  const target = pmrem.fromScene(room, 0);
+  pmrem.dispose();
+  room.dispose();
+  texture.dispose();
+  return target.texture;
+}
 
-  // -= Bake =-
-  function bake(): void {
-    const next = pmrem.fromScene(room, 0);
-    scene.environment = next.texture;
-    target?.dispose();
-    target = next;
+// -= Mirror =-
+const MIRROR = /* glsl */ `
+  if (monitorSize.x > 0.0) {
+    vec3 point = cameraPosition + geometryPosition * mat3(viewMatrix);
+    vec3 facing = normal * mat3(viewMatrix);
+    vec3 ray = reflect(vec3(0.0, 0.0, -1.0), facing);
+    float turned = 0.86 - ray.z;
+    if (turned > 0.0) {
+      vec2 hit = point.xy + ray.xy * (point.z + 1.6) / (turned + 0.5);
+      vec2 screenUV = vec2(0.5, 0.5) + vec2(hit.x, -hit.y) / monitorSize;
+      vec3 light = textureLod(monitorMap, screenUV, 5.0 * (1.0 - smoothstep(0.1, 0.8, turned))).rgb;
+      float luminance = dot(light, vec3(0.2126, 0.7152, 0.0722));
+      float grazing = pow(1.0 - saturate(facing.z), 2.0);
+      float strength = mix(0.4, 0.62, grazing) * material.clearcoat / (1.0 + 1.6 * luminance);
+      float amount = smoothstep(0.0, 0.4, turned);
+      outgoingLight = mix(outgoingLight, outgoingLight * 0.35 + light * strength, amount);
+    }
   }
+`;
 
-  // -= Aim =-
-  function aim(level: (x: number, y: number, channel: number) => number): void {
-    for (let y = 0; y < PIXELS.h; y++)
-      for (let x = 0; x < PIXELS.w; x++)
-        for (let c = 0; c < 3; c++) goal[((PIXELS.h - 1 - y) * PIXELS.w + x) * 4 + c] = DIMMEST + (level(x, y, c) / 255) * (BRIGHTEST - DIMMEST);
-    moving = true;
-  }
-
-  aim(studio);
-  now.set(goal);
-  pixels.forEach((_, i) => i % 4 < 3 && (pixels[i] = now[i]));
-  texture.needsUpdate = true;
-  bake();
+// -= Create =-
+export function createReflection(renderer: THREE.WebGLRenderer, scene: THREE.Scene): Reflection {
+  scene.environment = studio(renderer);
+  const monitorMap = { value: null as THREE.DataTexture | null };
+  const monitorSize = { value: new THREE.Vector2() };
 
   return {
-    show(rgb) {
-      if (rgb.length !== size * 3) return;
-      live = true;
-      aim((x, y, c) => rgb[(y * PIXELS.w + x) * 3 + c]);
+    applyTo(...materials) {
+      for (const material of materials) {
+        material.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, { monitorMap, monitorSize });
+          shader.fragmentShader = 'uniform sampler2D monitorMap;\nuniform vec2 monitorSize;\n' +
+            shader.fragmentShader.replace('#include <opaque_fragment>', MIRROR + '\n#include <opaque_fragment>');
+        };
+      }
+    },
+
+    show(frame) {
+      if (frame.byteLength < 4) return;
+      const header = new DataView(frame);
+      const w = header.getUint16(0, true);
+      const h = header.getUint16(2, true);
+      if (!w || !h || frame.byteLength !== 4 + w * h * 4) return;
+      const pixels = new Uint8Array(frame, 4);
+      let texture = monitorMap.value;
+      if (!texture || texture.image.width !== w || texture.image.height !== h) {
+        texture?.dispose();
+        texture = new THREE.DataTexture(pixels, w, h);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        monitorMap.value = texture;
+        monitorSize.value.set((6.2 * w) / h, 6.2);
+      } else {
+        texture.image.data = pixels;
+      }
+      texture.needsUpdate = true;
     },
 
     clear() {
-      if (!live) return;
-      live = false;
-      aim(studio);
-    },
-
-    update(dt) {
-      wait -= dt;
-      if (!moving || wait > 0) return;
-      wait = STEP_S;
-      let gap = 0;
-      for (let i = 0; i < now.length; i++) {
-        if (i % 4 === 3) continue;
-        now[i] += (goal[i] - now[i]) * STEP_SHARE;
-        gap = Math.max(gap, Math.abs(goal[i] - now[i]));
-        pixels[i] = now[i];
-      }
-      moving = gap > SETTLED;
-      texture.needsUpdate = true;
-      bake();
+      monitorSize.value.set(0, 0);
+      monitorMap.value?.dispose();
+      monitorMap.value = null;
     },
   };
 }

@@ -3,7 +3,7 @@ import '@fontsource/exo/400-italic.css';
 import '@fontsource/exo/700.css';
 import '@fontsource/exo/700-italic.css';
 import './style.css';
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { doubleBeep, failSound, primeAudio, tick } from './audio';
@@ -126,7 +126,7 @@ async function main(): Promise<void> {
     ),
   );
   const stage = createStage(canvas, IS_MOBILE ? MOBILE_FILL : DEVICE_FILL);
-  const device = buildDevice();
+  const device = buildDevice(stage.reflection);
   stage.scene.add(device.root);
   const ambient = createAmbient(stage.scene);
 
@@ -449,24 +449,29 @@ async function main(): Promise<void> {
   setInterval(sync, 30000);
 
   // --== AMBIENT LIGHT ==--
-  const showSample = (sample: AmbientSample) => {
-    ambient.setSample(sample);
-    if (state.reflect && sample.image) stage.reflection.show(sample.image);
-  };
   let sampling = '';
+  let frames: Channel<ArrayBuffer> | null = null;
+  const reflecting = () => drawer.visible && state.reflect && effectivePower() !== 'off';
   const ambientLevel = () => {
     const power = effectivePower();
     if (!state.ambient.enabled || power === 'off') return 0;
     return state.ambient.intensity * (power === 'low' ? 0.4 : 1);
   };
   const syncSampling = () => {
-    const reflect = state.reflect && effectivePower() !== 'off';
+    const reflect = reflecting();
     const want = DESKTOP_APP && drawer.visible && (ambientLevel() > 0 || reflect);
-    if (!reflect) stage.reflection.clear();
     const next = `${want} ${reflect} ${settingsPanel.visible} ${state.tabSide}`;
     if (next === sampling) return;
     sampling = next;
-    void invoke('set_ambient', { enabled: want, reflect, ...drawer.span(settingsPanel.visible) }).catch(() => {});
+    if (!reflect) stage.reflection.clear();
+    if (!DESKTOP_APP) return;
+    const channel = reflect ? new Channel<ArrayBuffer>() : null;
+    frames = channel;
+    if (channel)
+      channel.onmessage = (frame) => {
+        if (frames === channel && reflecting()) stage.reflection.show(frame);
+      };
+    void invoke('set_ambient', { enabled: want, frames, ...drawer.span(settingsPanel.visible) }).catch(() => {});
   };
   let reportedOpen = false;
   const syncOpen = () => {
@@ -474,8 +479,11 @@ async function main(): Promise<void> {
     reportedOpen = drawer.visible;
     void invoke('set_open', { open: reportedOpen }).catch(() => {});
   };
-  if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => showSample(payload));
-  if (import.meta.env.DEV) Object.assign(window, { __ambient: showSample });
+  if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
+  if (import.meta.env.DEV) Object.assign(window, {
+    __ambient: ambient.setSample,
+    __reflection: (frame: ArrayBuffer) => reflecting() && stage.reflection.show(frame),
+  });
 
   // --== TRAY & HOTKEY ==--
   if (DESKTOP_APP) {
@@ -525,7 +533,6 @@ async function main(): Promise<void> {
       controls?.update(dt);
       device.update(dt);
       ambient.update(dt, ambientLevel());
-      stage.reflection.update(dt);
       if (controls) mobile?.setFace(controls.face);
       stage.render();
     }

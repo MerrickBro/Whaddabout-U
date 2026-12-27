@@ -1,6 +1,6 @@
 use std::fs;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use tauri::ipc::JavaScriptChannelId;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Builder, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow, Wry};
@@ -52,11 +52,13 @@ fn sync_tray(app: AppHandle, muted: bool, power: String, quiet: bool) -> Result<
 
 // -= Set Ambient =-
 #[tauri::command]
-fn set_ambient(app: AppHandle, enabled: bool, reflect: bool, x: f64, w: f64) {
-    if let Some(state) = app.try_state::<Arc<ambient::Ambient>>() {
-        *state.span.lock().unwrap() = (x, w);
-        state.reflect.store(reflect, Ordering::Relaxed);
-        state.enabled.store(enabled, Ordering::Relaxed);
+fn set_ambient(webview: tauri::Webview, enabled: bool, frames: Option<JavaScriptChannelId>, x: f64, w: f64) {
+    if webview.label() != "main" {
+        return;
+    }
+    if let Some(state) = webview.try_state::<Arc<ambient::Ambient>>() {
+        let frames = frames.map(|id| id.channel_on(webview.clone()));
+        *state.lock().unwrap() = enabled.then_some(ambient::Capture { span: (x, w), frames });
     }
 }
 
