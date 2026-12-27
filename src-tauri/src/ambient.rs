@@ -9,14 +9,15 @@ use xcap::Monitor;
 
 // --== VARIABLES ==--
 const INTERVAL: Duration = Duration::from_millis(700);
-const MIRROR_INTERVAL: Duration = Duration::from_millis(250);
+const MIRROR_INTERVAL: Duration = Duration::from_millis(120);
 const COLUMNS: u32 = 96;
 const BINS: usize = 12;
 const NEAR_WEIGHT: f32 = 8.0;
 const NEAR_MARGIN: (f32, f32) = (0.8, 0.12);
 const VIVID_SATURATION: f32 = 0.28;
 const VIVID_SHARE: f32 = 0.12;
-const MAX_EDGE: u32 = 768;
+const MAX_EDGE: u32 = 1280;
+const HEADER: u32 = 20;
 
 pub type Ambient = Mutex<Option<Capture>>;
 
@@ -65,8 +66,8 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
 fn sample(app: &AppHandle, capture: Capture) -> Option<Sample> {
     let span = capture.span;
     let window = app.get_webview_window("main")?;
-    let pos = window.outer_position().ok()?;
-    let size = window.outer_size().ok()?;
+    let pos = window.inner_position().ok()?;
+    let size = window.inner_size().ok()?;
     let scale = window.scale_factor().ok()?;
     let left = pos.x as f32 + (span.0 * scale) as f32;
     let screen = window.current_monitor().ok()??;
@@ -84,41 +85,39 @@ fn sample(app: &AppHandle, capture: Capture) -> Option<Sample> {
         (pos.y as f32 + size.height as f32 - sy) / sh,
     ];
     if let Some(frames) = capture.frames {
-        let _ = frames.send(Response::new(thumbnail(&image, win)));
+        let page = [
+            (pos.x as f32 - sx) / sw,
+            (pos.y as f32 - sy) / sh,
+            size.width as f32 / sw,
+            size.height as f32 / sh,
+        ];
+        let _ = frames.send(Response::new(mirror_frame(&image, page)));
     }
     analyze(&image, win)
 }
 
-// -= Thumbnail =-
-fn thumbnail(image: &RgbaImage, win: [f32; 4]) -> Vec<u8> {
+// -= Mirror Frame =-
+fn mirror_frame(image: &RgbaImage, page: [f32; 4]) -> Vec<u8> {
     let (w, h) = image.dimensions();
     let scale = (MAX_EDGE as f32 / w.max(h) as f32).min(1.0);
     let width = ((w as f32 * scale).round() as u32).max(1);
     let height = ((h as f32 * scale).round() as u32).max(1);
-    let left = (win[0] * width as f32).floor() as i32;
-    let top = (win[1] * height as f32).floor() as i32;
-    let right = (win[2] * width as f32).ceil() as i32;
-    let bottom = (win[3] * height as f32).ceil() as i32;
-    let on_right = left > width as i32 - right;
 
-    let mut out = Vec::with_capacity((4 + width * height * 4) as usize);
+    let mut out = Vec::with_capacity((HEADER + width * height * 4) as usize);
     out.extend((width as u16).to_le_bytes());
     out.extend((height as u16).to_le_bytes());
+    out.extend(page.iter().flat_map(|v| v.to_le_bytes()));
+    if (width, height) == (w, h) {
+        out.extend_from_slice(image.as_raw());
+        return out;
+    }
     for y in 0..height {
         for x in 0..width {
-            let (mut px, py) = (x as i32, y as i32);
-            if px >= left && px < right && py >= top && py < bottom {
-                px = if on_right { 2 * left - 1 - px } else { 2 * right - px };
-                if px < 0 || px >= width as i32 || (px >= left && px < right) {
-                    out.extend([0, 0, 0, 255]);
-                    continue;
-                }
-            }
             let mut sum = [0u16; 3];
             for dy in [1, 3] {
                 let sy = (4 * y + dy) * h / (4 * height);
                 for dx in [1, 3] {
-                    let sx = (4 * px as u32 + dx) * w / (4 * width);
+                    let sx = (4 * x + dx) * w / (4 * width);
                     for (total, channel) in sum.iter_mut().zip(image.get_pixel(sx, sy).0) {
                         *total += channel as u16;
                     }
@@ -238,24 +237,25 @@ mod tests {
     }
 
     #[test]
-    fn thumbnail_shows_the_screen_without_the_device() {
-        let t = thumbnail(&screen(|x, y| if x >= 480 && y >= 144 { [255, 0, 0] } else { [10, 200, 30] }), WIN);
-        assert_eq!(t.len(), 4 + 640 * 360 * 4);
-        assert!(t[4..].chunks_exact(4).all(|p| p == [10, 200, 30, 255]));
+    fn mirror_frame_keeps_aspect_and_row_order() {
+        let image = RgbaImage::from_fn(1440, 2560, |x, y| {
+            Rgba([if x < 720 { 255 } else { 0 }, if y < 1280 { 255 } else { 0 }, 0, 255])
+        });
+        let t = mirror_frame(&image, [0.5, 0.25, 0.5, 0.75]);
+        assert_eq!(&t[..2], &720u16.to_le_bytes());
+        assert_eq!(&t[2..4], &1280u16.to_le_bytes());
+        assert_eq!(&t[4..8], &0.5f32.to_le_bytes());
+        assert_eq!(&t[16..20], &0.75f32.to_le_bytes());
+        assert_eq!(t.len(), 20 + 720 * 1280 * 4);
+        assert_eq!(&t[20..24], &[255, 255, 0, 255]);
+        assert_eq!(&t[20 + 719 * 4..20 + 720 * 4], &[0, 255, 0, 255]);
+        assert_eq!(&t[t.len() - 4..], &[0, 0, 0, 255]);
     }
 
     #[test]
-    fn mirror_frame_keeps_aspect_and_row_order() {
-        let image = RgbaImage::from_fn(900, 1600, |x, y| {
-            Rgba([if x < 450 { 255 } else { 0 }, if y < 800 { 255 } else { 0 }, 0, 255])
-        });
-        let t = thumbnail(&image, [2.0, 2.0, 3.0, 3.0]);
-        assert_eq!(&t[..2], &432u16.to_le_bytes());
-        assert_eq!(&t[2..4], &768u16.to_le_bytes());
-        assert_eq!(t.len(), 4 + 432 * 768 * 4);
-        assert_eq!(&t[4..8], &[255, 255, 0, 255]);
-        assert_eq!(&t[432 * 4..432 * 4 + 4], &[0, 255, 0, 255]);
-        assert_eq!(&t[t.len() - 4..], &[0, 0, 0, 255]);
+    fn mirror_frame_leaves_small_screens_alone() {
+        let image = screen(|x, _| if x == 0 { [1, 2, 3] } else { [9, 9, 9] });
+        assert_eq!(&mirror_frame(&image, [0.0; 4])[20..], image.as_raw().as_slice());
     }
 
     #[test]

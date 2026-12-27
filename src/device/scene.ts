@@ -44,5 +44,11 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  return { scene, camera, reflection, render: () => renderer.render(scene, camera) };
+  // -= Render =-
+  const render = () => {
+    reflection.aim(camera);
+    renderer.render(scene, camera);
+  };
+
+  return { scene, camera, reflection, render };
 }
