@@ -2,9 +2,6 @@ import * as THREE from 'three';
 
 // --== VARIABLES ==--
 export const PALETTE = {
-  body: '#121212',
-  panel: '#292929',
-  track: '#242424',
   line: '#f0f0f0',
   hatch: '#5c5c5c',
   lime: '#ccff99',
@@ -70,8 +67,6 @@ export function label(text: string, w: number, h: number, opts: LabelOptions = {
 // -= Speaker Grille =-
 export function grilleTexture(size: number): THREE.CanvasTexture {
   const [canvas, ctx] = canvasFor(size, size);
-  ctx.fillStyle = PALETTE.body;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = PALETTE.line;
   ctx.lineWidth = canvas.width * 0.006;
   const step = canvas.width / 3;
@@ -84,17 +79,12 @@ export function grilleTexture(size: number): THREE.CanvasTexture {
 export function dynamicLabel(
   w: number,
   h: number,
-  background: string | null,
   scale = 0.62,
 ): { mesh: THREE.Mesh; set(text: string): void } {
   const [canvas, ctx] = canvasFor(w, h);
   const texture = toTexture(canvas);
   const set = (text: string) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (background) {
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
     ctx.fillStyle = PALETTE.line;
     ctx.font = `400 ${canvas.height * scale}px ${FONT}`;
     ctx.textAlign = 'center';
@@ -103,7 +93,7 @@ export function dynamicLabel(
     texture.needsUpdate = true;
   };
   set('');
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: !background, depthWrite: !!background, toneMapped: false });
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
   return { mesh: new THREE.Mesh(new THREE.PlaneGeometry(w, h), material), set };
 }
 
@@ -116,8 +106,7 @@ export function keyTableTexture(w: number, h: number, title: string): { texture:
   const numW = canvas.width * 0.3;
   const line = Math.max(2, canvas.width * 0.008);
   const draw = (keys: string[], hint: boolean) => {
-    ctx.fillStyle = PALETTE.body;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = PALETTE.line;
     ctx.lineWidth = line;
     ctx.strokeRect(line / 2, line / 2, canvas.width - line, canvas.height - line);
@@ -137,7 +126,7 @@ export function keyTableTexture(w: number, h: number, title: string): { texture:
       ctx.font = `400 ${rowH * 0.42}px ${FONT}`;
       ctx.fillText(String(i + 1), numW / 2, y + rowH / 2);
       const text = keys[i] || (hint ? 'click to name' : '');
-      ctx.fillStyle = keys[i] ? PALETTE.line : '#8a8a8a';
+      ctx.fillStyle = keys[i] ? PALETTE.line : '#c8c8c8';
       ctx.textAlign = 'left';
       ctx.font = `${keys[i] ? 400 : 'italic 400'} ${rowH * (keys[i] ? 0.46 : 0.36)}px ${FONT}`;
       ctx.fillText(text, numW + canvas.width * 0.05, y + rowH / 2, canvas.width - numW - canvas.width * 0.08);
@@ -190,9 +179,8 @@ export function guideTexture(size: number): { texture: THREE.CanvasTexture; draw
   const texture = toTexture(canvas);
   const u = canvas.width / 22;
   const draw = (lines: GuideLine[]) => {
-    ctx.fillStyle = PALETTE.body;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = '#2a2a2a';
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = canvas.width * 0.003;
     hatch(ctx, canvas.width, canvas.height, canvas.width / 22, 1);
     ctx.textBaseline = 'middle';

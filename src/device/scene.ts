@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SIZE } from './model';
+import { createReflection, type Reflection } from './reflect';
 
 // --== VARIABLES ==--
 const FOV = 26;
@@ -9,6 +9,7 @@ const FIT_WIDTH = 2.55;
 export interface Stage {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  reflection: Reflection;
   render(): void;
 }
 
@@ -20,8 +21,7 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const reflection = createReflection(renderer, scene);
   scene.environmentIntensity = 0.3;
 
   const key = new THREE.DirectionalLight('#ffffff', 1.1);
@@ -44,5 +44,5 @@ export function createStage(canvas: HTMLCanvasElement, deviceFill: number): Stag
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  return { scene, camera, render: () => renderer.render(scene, camera) };
+  return { scene, camera, reflection, render: () => renderer.render(scene, camera) };
 }

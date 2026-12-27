@@ -34,6 +34,7 @@ export interface DeviceState {
   tabSide: Side;
   tabLift: number | null;
   ambient: AmbientSettings;
+  reflect: boolean;
 }
 
 // --== VARIABLES ==--
@@ -65,6 +66,7 @@ export const state: DeviceState = {
   tabSide: 'right',
   tabLift: null,
   ambient: { enabled: false, intensity: 0.8 },
+  reflect: false,
 };
 
 // -= Values =-
@@ -139,6 +141,7 @@ export function loadState(): void {
       if (q && typeof q.enabled === 'boolean' && TIME.test(q.start) && TIME.test(q.end)) state.quiet = q;
       if (saved.tabSide === 'left' || saved.tabSide === 'right') state.tabSide = saved.tabSide;
       if (typeof saved.tabLift === 'number' && Number.isFinite(saved.tabLift)) state.tabLift = saved.tabLift;
+      if (typeof saved.reflect === 'boolean') state.reflect = saved.reflect;
       const amb = saved.ambient;
       if (amb && typeof amb.enabled === 'boolean' && Number.isFinite(amb.intensity)) {
         state.ambient = { enabled: amb.enabled, intensity: Math.min(1, Math.max(0.1, amb.intensity)) };
