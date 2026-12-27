@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { FINISH } from './textures';
+import { evenScale, material } from './finish';
 import { POWER_ORDER, STATS, SYNC_STEPS, effectivePower, state, type Bank, type Led, type Power } from './state';
 import {
   PALETTE,
@@ -76,13 +78,12 @@ const LED_FLASH: Record<Flash, THREE.Color> = {
 };
 const LED_LEVEL: Record<Power, number> = { on: 1, low: 0.3, off: 0 };
 
-const surface = (color: string) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-
 const mat = {
-  body: surface(PALETTE.body),
-  panel: surface(PALETTE.panel),
-  track: surface(PALETTE.track),
+  body: material(FINISH, 'shell'),
+  panel: material(FINISH, 'panel'),
+  well: material(FINISH, 'well'),
+  knob: material(FINISH, 'knob'),
+  track: material(FINISH, 'track'),
   band: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   indicator: new THREE.MeshBasicMaterial({ color: LED_DARK, toneMapped: false }),
   hidden: new THREE.MeshBasicMaterial({ visible: false }),
@@ -99,11 +100,12 @@ function outlined(mesh: THREE.Mesh): THREE.Mesh {
 }
 
 function box(w: number, h: number, d: number, material: THREE.Material): THREE.Mesh {
-  return outlined(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
+  return outlined(new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, d)), material));
 }
 
 function plane(w: number, h: number, material: THREE.Material, edged = true): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  if (Object.values(mat).includes(material as never)) evenScale(mesh.geometry);
   return edged ? outlined(mesh) : mesh;
 }
 
@@ -136,7 +138,7 @@ function plateFrame(y: number): THREE.Group {
     [rim, PLATE.wellH, PLATE.wellW / 2 + rim / 2, y],
   ];
   for (const [w, h, x, py] of pieces) {
-    const piece = new THREE.Mesh(new THREE.BoxGeometry(w, h, PLATE_DEPTH), mat.panel);
+    const piece = new THREE.Mesh(evenScale(new THREE.BoxGeometry(w, h, PLATE_DEPTH)), mat.panel);
     piece.position.set(x, py, z);
     group.add(piece);
   }
@@ -178,7 +180,7 @@ function buildBank(
 
   group.add(plateFrame(y));
 
-  const floor = plane(PLATE.wellW, PLATE.wellH, mat.body, false);
+  const floor = plane(PLATE.wellW, PLATE.wellH, mat.well, false);
   floor.position.set(0, y, FLOOR_Z);
   group.add(floor);
 
@@ -187,14 +189,14 @@ function buildBank(
   group.add(title);
 
   if (bank === 'them') {
-    const ago = dynamicLabel(0.66, 0.11, null, 0.75);
+    const ago = dynamicLabel(0.66, 0.11, 0.75);
     ago.mesh.position.set(0.74, y + 0.71, PLATE_Z + 0.002);
     lastSent.push(ago.set);
     group.add(ago.mesh);
   }
 
   SLIDER_X.forEach((x, i) => {
-    const stat = dynamicLabel(0.4, 0.12, null, 0.8);
+    const stat = dynamicLabel(0.4, 0.12, 0.8);
     stat.mesh.position.set(x, y - 0.7, PLATE_Z + 0.002);
     stat.set(STATS[i]);
     statLabels.push(stat.set);
@@ -223,7 +225,7 @@ function buildBank(
     track.position.set(x, y, FLOOR_Z + 0.001);
     group.add(track);
 
-    const knob = box(0.3, 0.2, KNOB_DEPTH, mat.body);
+    const knob = box(0.3, 0.2, KNOB_DEPTH, mat.knob);
     knob.position.set(x, y, KNOB_Z);
     knobs.push(knob);
     group.add(knob);
@@ -250,9 +252,9 @@ function buildLeft() {
 
   const connect = tag(box(0.1, 0.2, 0.8, mat.panel), 'connect');
   connect.position.set(CONNECT.x, CONNECT.y, 0);
-  const connectLabel = dynamicLabel(0.8, 0.2, PALETTE.panel);
+  const connectLabel = dynamicLabel(0.8, 0.2);
   connectLabel.mesh.rotation.y = -Math.PI / 2;
-  connectLabel.mesh.position.set(-0.051, 0, 0);
+  connectLabel.mesh.position.set(-0.052, 0, 0);
   connect.add(connectLabel.mesh);
   group.add(connect);
 
@@ -269,7 +271,7 @@ function buildLeft() {
 
   const yours = keyTableTexture(KEY_TABLE.w, KEY_TABLE.h, 'Your Key');
   const theirs = keyTableTexture(KEY_TABLE.w, KEY_TABLE.h, 'Their Key');
-  const tableMat = (t: THREE.Texture) => new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+  const tableMat = (t: THREE.Texture) => new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false });
   facing(tag(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(yours.texture), false), 'key'), 0, KEY_TABLE.yours);
   facing(plane(KEY_TABLE.w, KEY_TABLE.h, tableMat(theirs.texture), false), 0, KEY_TABLE.theirs);
 
@@ -286,7 +288,7 @@ function buildBack() {
   };
 
   const guide = guideTexture(2.2);
-  facing(plane(2.2, 2.2, new THREE.MeshStandardMaterial({ map: guide.texture, roughness: 0.9 })), 0, 0.6);
+  facing(plane(2.2, 2.2, new THREE.MeshStandardMaterial({ map: guide.texture, transparent: true, depthWrite: false, roughness: 0.9 })), 0, 0.6);
   facing(label('MerrickBro 2026', 1.6, 0.13, { align: 'right' }), -0.33, -1.69);
   facing(plane(0.4, 1.1, mat.body), SWITCH_X, -1.15);
   facing(tag(plane(0.5, 1.16, mat.hidden, false), 'switch'), SWITCH_X, -1.15);
@@ -333,7 +335,7 @@ export function buildDevice(): DeviceModel {
     root.add(icon);
   }
 
-  const grille = plane(0.8, 0.8, new THREE.MeshStandardMaterial({ map: grilleTexture(0.8), roughness: 0.9 }));
+  const grille = plane(0.8, 0.8, new THREE.MeshStandardMaterial({ map: grilleTexture(0.8), transparent: true, depthWrite: false, roughness: 0.9 }));
   grille.rotation.x = Math.PI / 2;
   grille.position.set(-0.7, -TOP - 0.002, 0);
   root.add(grille);

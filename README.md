@@ -52,20 +52,22 @@ The app starts collapsed as a slim tab on the edge of the screen. Click the tab,
 | Exact values | Hover any slider to see its full name and value |
 | Poke | Tap the status LED: your partner gets a soft beep and a pink pulse, without changing any sliders |
 | Mood history | `H`, or **Mood history** in the tray menu: a chart per slider for the last 7 or 30 days |
-| Settings | Right-click the tab, `,`, or **Settings** in the tray menu. A panel slides out from the side of the device with four tabs: **Lights** (quiet hours, ambient lighting), **Names** (slider name presets), **Devices** and **App** (updates, shortcuts) |
+| Settings | Right-click the tab, `,`, or **Settings** in the tray menu. A panel slides out from the side of the device with four tabs: **Lights** (quiet hours, screen reflections, ambient lighting), **Names** (slider name presets), **Devices** and **App** (updates, shortcuts) |
 | Slide in / out | `Ctrl+Alt+W` from anywhere, or click the tray icon |
 | Quit | `Ctrl+Q` (`Cmd+Q` on macOS), or **Quit** in the tray menu |
 
 Next to **Them** the device shows how long ago your partner last sent. The tray menu also has mute, the power switch, quiet hours and start with computer.
 
-**Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. The screen's light falls on the front of the device: a coloured screen tints it in the dominant colour, a bright neutral screen lights it white (brighter screens light it more), and on a dark screen a soft white front lamp illuminates it. Nothing is drawn on the desktop around it. Only a colour and a brightness level ever leave the capture code; no images are stored or sent. On macOS it asks once for Screen Recording permission.
+**Reflect your screen** (Settings, off by default) mirrors the screen in the device's surface while it's open. The capture code hands the app a 64 by 36 pixel copy with the device itself left out. That copy stays in memory on your computer; it is never saved or sent.
+
+**Ambient lighting** (Settings, off by default) samples the screen around the device a little over once a second while it's open. The screen's light falls on the front of the device: a coloured screen tints it in the dominant colour, a bright neutral screen lights it white (brighter screens light it more), and on a dark screen a soft white front lamp illuminates it. Nothing is drawn on the desktop around it. On macOS it asks once for Screen Recording permission.
 
 **Quiet hours** (Settings) act like Low power between the times you choose: dim lights and no beeps, while updates still arrive. Your history only shows your partner's updates once you've received them.
 
 ## On iPhone
 Download `Whaddabout-U.ipa` from the [latest release](https://github.com/MerrickBro/Whaddabout-U/releases/latest). Install it with [Sideloadly](https://sideloadly.io) (Windows needs iTunes from Apple's website) using your Apple ID, then on the iPhone trust it under **Settings → General → VPN & Device Management** and, on iOS 16+, turn on **Settings → Privacy & Security → Developer Mode**. Apps signed with a free Apple ID expire after 7 days; re-run Sideloadly or use AltStore to refresh.
 
-The phone layout: swipe left or right to turn the device one side at a time (Front, Buttons, Guide, Pair & keys, or tap the dots), big **Receive** and **Send** buttons at the bottom, and a top bar showing the status light and what it means, with Poke, History and Settings. A short message confirms each action, touching a slider shows its name and value, and panels open at the top, clear of the keyboard. The app is portrait-only on iPhone and catches up as soon as it's opened. Desktop-only parts (the tab, tray, hotkey, start with computer and ambient lighting) are left out.
+The phone layout: swipe left or right to turn the device one side at a time (Front, Buttons, Guide, Pair & keys, or tap the dots), big **Receive** and **Send** buttons at the bottom, and a top bar showing the status light and what it means, with Poke, History and Settings. A short message confirms each action, touching a slider shows its name and value, and panels open at the top, clear of the keyboard. The app is portrait-only on iPhone and catches up as soon as it's opened. Desktop-only parts (the tab, tray, hotkey, start with computer, screen reflections and ambient lighting) are left out.
 
 Notifications only arrive while the app is open: iOS pauses sideloaded apps in the background, and push notifications need an Apple Developer account.
 

@@ -6,7 +6,7 @@ import type { Side } from './device/state';
 export const DEVICE_SCREEN_RATIO = 0.48;
 export const DEVICE_FILL = 0.8;
 
-const TAB = { w: 26, h: 96 };
+const TAB = { w: 16, h: 56 };
 const TAB_RAISE = 0.3;
 const DEFAULT_LIFT = 12;
 const DRAG_THRESHOLD = 6;

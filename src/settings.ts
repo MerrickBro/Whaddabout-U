@@ -154,6 +154,11 @@ function fillLights(host: HTMLElement, desktop: boolean): void {
   );
   if (!desktop) return;
 
+  const reflect = el('input', { type: 'checkbox', checked: state.reflect });
+  reflect.addEventListener('change', () => {
+    state.reflect = reflect.checked;
+    commit();
+  });
   const ambientOn = el('input', { type: 'checkbox', checked: state.ambient.enabled });
   const level = el('input', { type: 'range', min: '10', max: '100', value: String(Math.round(state.ambient.intensity * 100)) });
   const readout = el('output', {}, `${level.value}%`);
@@ -165,10 +170,11 @@ function fillLights(host: HTMLElement, desktop: boolean): void {
   ambientOn.addEventListener('change', saveAmbient);
   level.addEventListener('input', saveAmbient);
   host.append(
-    el('h3', {}, 'Ambient lighting'),
-    toggle('Use ambient lighting', ambientOn),
-    el('label', { className: 'range' }, 'Strength', level, readout),
-    el('p', {}, 'Lights the device with the colour of your screen.'),
+    el('h3', {}, 'Screen'),
+    toggle('Reflect your screen', reflect),
+    toggle('Ambient lighting', ambientOn),
+    el('label', { className: 'range' }, 'Ambient strength', level, readout),
+    el('p', {}, 'Ambient lighting tints the device with the colour of your screen.'),
   );
 }
 

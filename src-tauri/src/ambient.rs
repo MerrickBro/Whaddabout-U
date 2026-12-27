@@ -15,10 +15,13 @@ const NEAR_WEIGHT: f32 = 8.0;
 const NEAR_MARGIN: (f32, f32) = (0.8, 0.12);
 const VIVID_SATURATION: f32 = 0.28;
 const VIVID_SHARE: f32 = 0.12;
+const THUMB: (u32, u32) = (64, 36);
+const THUMB_TAPS: u32 = 4;
 
 #[derive(Default)]
 pub struct Ambient {
     pub enabled: AtomicBool,
+    pub reflect: AtomicBool,
     pub span: Mutex<(f64, f64)>,
 }
 
@@ -29,6 +32,7 @@ pub struct Sample {
     b: f32,
     luminance: f32,
     vivid: bool,
+    image: Option<Vec<u8>>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -44,7 +48,7 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
     thread::spawn(move || loop {
         if state.enabled.load(Ordering::Relaxed) {
             let span = *state.span.lock().unwrap();
-            if let Some(sample) = sample(&app, span) {
+            if let Some(sample) = sample(&app, span, state.reflect.load(Ordering::Relaxed)) {
                 let _ = app.emit_to("main", "ambient", sample);
             }
         }
@@ -53,7 +57,7 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
 }
 
 // -= Sample =-
-fn sample(app: &AppHandle, span: (f64, f64)) -> Option<Sample> {
+fn sample(app: &AppHandle, span: (f64, f64), reflect: bool) -> Option<Sample> {
     let window = app.get_webview_window("main")?;
     let pos = window.outer_position().ok()?;
     let size = window.outer_size().ok()?;
@@ -73,7 +77,35 @@ fn sample(app: &AppHandle, span: (f64, f64)) -> Option<Sample> {
         (left + (span.1 * scale) as f32 - sx) / sw,
         (pos.y as f32 + size.height as f32 - sy) / sh,
     ];
-    analyze(&image, win)
+    let mut sample = analyze(&image, win)?;
+    sample.image = reflect.then(|| thumbnail(&image, win));
+    Some(sample)
+}
+
+// -= Thumbnail =-
+fn thumbnail(image: &RgbaImage, win: [f32; 4]) -> Vec<u8> {
+    let (w, h) = image.dimensions();
+    let beside = if win[0] > 1.0 - win[2] { win[0] - 0.01 } else { win[2] + 0.01 };
+    let mut out = Vec::with_capacity((THUMB.0 * THUMB.1 * 3) as usize);
+    for ty in 0..THUMB.1 {
+        for tx in 0..THUMB.0 {
+            let mut sum = [0u32; 3];
+            for tap in 0..THUMB_TAPS * THUMB_TAPS {
+                let ox = ((tap % THUMB_TAPS) as f32 + 0.5) / THUMB_TAPS as f32;
+                let oy = ((tap / THUMB_TAPS) as f32 + 0.5) / THUMB_TAPS as f32;
+                let (mut fx, fy) = ((tx as f32 + ox) / THUMB.0 as f32, (ty as f32 + oy) / THUMB.1 as f32);
+                if fx >= win[0] && fx <= win[2] && fy >= win[1] && fy <= win[3] {
+                    fx = beside.clamp(0.0, 1.0);
+                }
+                let p = image.get_pixel(((fx * w as f32) as u32).min(w - 1), ((fy * h as f32) as u32).min(h - 1)).0;
+                for (total, channel) in sum.iter_mut().zip(p) {
+                    *total += channel as u32;
+                }
+            }
+            out.extend(sum.map(|total| (total / (THUMB_TAPS * THUMB_TAPS)) as u8));
+        }
+    }
+    out
 }
 
 // -= Analyze =-
@@ -127,7 +159,7 @@ fn analyze(image: &RgbaImage, win: [f32; 4]) -> Option<Sample> {
     } else {
         (1.0, 1.0, 1.0)
     };
-    Some(Sample { r, g, b, luminance: light / total, vivid })
+    Some(Sample { r, g, b, luminance: light / total, vivid, image: None })
 }
 
 // -= Hue =-
@@ -180,6 +212,13 @@ mod tests {
     fn colour_beside_device_beats_far_corner() {
         let s = analyze(&screen(|x, _| if x > 330 { [20, 200, 60] } else { [210, 40, 40] }), WIN).unwrap();
         assert!(s.vivid && s.g > s.r, "{} {} {}", s.r, s.g, s.b);
+    }
+
+    #[test]
+    fn thumbnail_shows_the_screen_without_the_device() {
+        let t = thumbnail(&screen(|x, y| if x >= 480 && y >= 144 { [255, 0, 0] } else { [10, 200, 30] }), WIN);
+        assert_eq!(t.len(), (THUMB.0 * THUMB.1 * 3) as usize);
+        assert!(t.chunks(3).all(|p| p == [10, 200, 30]));
     }
 
     #[test]

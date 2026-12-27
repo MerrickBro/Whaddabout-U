@@ -449,6 +449,10 @@ async function main(): Promise<void> {
   setInterval(sync, 30000);
 
   // --== AMBIENT LIGHT ==--
+  const showSample = (sample: AmbientSample) => {
+    ambient.setSample(sample);
+    if (state.reflect && sample.image) stage.reflection.show(sample.image);
+  };
   let sampling = '';
   const ambientLevel = () => {
     const power = effectivePower();
@@ -456,11 +460,13 @@ async function main(): Promise<void> {
     return state.ambient.intensity * (power === 'low' ? 0.4 : 1);
   };
   const syncSampling = () => {
-    const want = DESKTOP_APP && drawer.visible && ambientLevel() > 0;
-    const next = `${want} ${settingsPanel.visible} ${state.tabSide}`;
+    const reflect = state.reflect && effectivePower() !== 'off';
+    const want = DESKTOP_APP && drawer.visible && (ambientLevel() > 0 || reflect);
+    if (!reflect) stage.reflection.clear();
+    const next = `${want} ${reflect} ${settingsPanel.visible} ${state.tabSide}`;
     if (next === sampling) return;
     sampling = next;
-    void invoke('set_ambient', { enabled: want, ...drawer.span(settingsPanel.visible) }).catch(() => {});
+    void invoke('set_ambient', { enabled: want, reflect, ...drawer.span(settingsPanel.visible) }).catch(() => {});
   };
   let reportedOpen = false;
   const syncOpen = () => {
@@ -468,8 +474,8 @@ async function main(): Promise<void> {
     reportedOpen = drawer.visible;
     void invoke('set_open', { open: reportedOpen }).catch(() => {});
   };
-  if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => ambient.setSample(payload));
-  if (import.meta.env.DEV) Object.assign(window, { __ambient: (s: AmbientSample) => ambient.setSample(s) });
+  if (DESKTOP_APP) void listen<AmbientSample>('ambient', ({ payload }) => showSample(payload));
+  if (import.meta.env.DEV) Object.assign(window, { __ambient: showSample });
 
   // --== TRAY & HOTKEY ==--
   if (DESKTOP_APP) {
@@ -519,6 +525,7 @@ async function main(): Promise<void> {
       controls?.update(dt);
       device.update(dt);
       ambient.update(dt, ambientLevel());
+      stage.reflection.update(dt);
       if (controls) mobile?.setFace(controls.face);
       stage.render();
     }

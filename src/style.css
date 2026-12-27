@@ -1,7 +1,7 @@
 /* --== VARIABLES ==-- */
 :root {
-  --tab-w: 26px;
-  --tab-h: 96px;
+  --tab-w: 16px;
+  --tab-h: 56px;
   --stage-w: 360px;
   --stage-h: 500px;
   --slide-ms: 420ms;
@@ -84,9 +84,9 @@ body {
 #tab::before {
   content: '';
   position: absolute;
-  top: 6px;
-  left: 6px;
-  right: 5px;
+  top: 4px;
+  left: 3px;
+  right: 2px;
   height: 3px;
   background: var(--led, var(--accent));
   outline: 1px solid var(--panel);
@@ -102,8 +102,8 @@ body {
 }
 
 #tab svg {
-  width: 12px;
-  height: 24px;
+  width: 8px;
+  height: 16px;
   fill: none;
   stroke: var(--line);
   stroke-width: 2;
