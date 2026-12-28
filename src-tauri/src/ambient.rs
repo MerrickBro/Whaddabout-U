@@ -50,7 +50,7 @@ struct Bin {
     b: f32,
 }
 
-// Keep the transfer budget bounded as the requested capture rate rises.
+// Limit the work for CPU fallback capture on slower machines.
 fn edge_limit(fps: u32) -> u32 {
     match fps {
         0..=10 => MAX_EDGE,
@@ -99,12 +99,14 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
         let mut tinted: Option<Instant> = None;
         let mut sent = Instant::now();
         let mut motion = Motion::default();
+        let mut gpu = Gpu::default();
         loop {
             let started = Instant::now();
             let capture = state.lock().unwrap().clone();
             let mut interval = INTERVAL;
             if capture.as_ref().is_none_or(|c| c.frames.is_none()) {
                 motion = Motion::default();
+                gpu = Gpu::default();
             }
             if let Some(capture) = capture {
                 let frame_time = capture.frames.is_some().then(|| Duration::from_secs(1) / capture.fps.clamp(1, MAX_FPS));
@@ -117,7 +119,7 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
                     capture.waiting.store(0, Ordering::Relaxed);
                 }
                 let tint = frame_time.is_none() || tinted.is_none_or(|at| at.elapsed() >= TINT_INTERVAL);
-                if let Some((sample, idle)) = sample(&app, capture, tint, &mut motion) {
+                if let Some((sample, idle)) = sample(&app, capture, tint, &mut motion, &mut gpu) {
                     sent = Instant::now();
                     interval = if idle { IDLE_INTERVAL } else { frame_time.unwrap_or(INTERVAL) };
                     if let Some(sample) = sample {
@@ -131,8 +133,13 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
     });
 }
 
+#[cfg(windows)]
+type Gpu = crate::gpu::Capture;
+#[cfg(not(windows))]
+type Gpu = ();
+
 // -= Sample =-
-fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion) -> Option<(Option<Sample>, bool)> {
+fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion, _gpu: &mut Gpu) -> Option<(Option<Sample>, bool)> {
     let span = capture.span;
     let window = app.get_webview_window("main")?;
     let pos = window.inner_position().ok()?;
@@ -143,10 +150,23 @@ fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion) ->
     let (sx, sy) = (screen.position().x as f32, screen.position().y as f32);
     let (sw, sh) = (screen.size().width as f32, screen.size().height as f32);
 
-    let (cx, cy) = (sx + sw / 2.0, sy + sh / 2.0);
-    let sf = if cfg!(target_os = "macos") { screen.scale_factor() as f32 } else { 1.0 };
-    let monitor = Monitor::from_point((cx / sf) as i32, (cy / sf) as i32).ok()?;
-    let image = monitor.capture_image().ok()?;
+    let fallback = || {
+        let (cx, cy) = (sx + sw / 2.0, sy + sh / 2.0);
+        let sf = if cfg!(target_os = "macos") { screen.scale_factor() as f32 } else { 1.0 };
+        Monitor::from_point((cx / sf) as i32, (cy / sf) as i32).ok()?.capture_image().ok()
+    };
+    #[cfg(windows)]
+    let (image, gpu_scaled) = if capture.frames.is_some() {
+        match _gpu.next([sx as i32, sy as i32, sw as i32, sh as i32], MAX_EDGE) {
+            crate::gpu::Frame::Ready(image) => (image, true),
+            crate::gpu::Frame::Unchanged => return Some((None, false)),
+            crate::gpu::Frame::Fallback => (fallback()?, false),
+        }
+    } else {
+        (fallback()?, false)
+    };
+    #[cfg(not(windows))]
+    let (image, gpu_scaled) = (fallback()?, false);
     let win = [
         (left - sx) / sw,
         (pos.y as f32 - sy) / sh,
@@ -161,8 +181,10 @@ fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion) ->
             size.width as f32 / sw,
             size.height as f32 / sh,
         ];
+        let limit = if gpu_scaled { MAX_EDGE } else { edge_limit(capture.fps) };
+        let frame = mirror_frame(&image, page, limit);
         capture.waiting.fetch_add(1, Ordering::Relaxed);
-        if frames.send(Response::new(mirror_frame(&image, page, capture.fps))).is_err() {
+        if frames.send(Response::new(frame)).is_err() {
             capture.waiting.store(0, Ordering::Relaxed);
         }
     }
@@ -170,9 +192,9 @@ fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion) ->
 }
 
 // -= Mirror Frame =-
-fn mirror_frame(image: &RgbaImage, page: [f32; 4], fps: u32) -> Vec<u8> {
+fn mirror_frame(image: &RgbaImage, page: [f32; 4], limit: u32) -> Vec<u8> {
     let (w, h) = image.dimensions();
-    let scale = (edge_limit(fps) as f32 / w.max(h) as f32).min(1.0);
+    let scale = (limit as f32 / w.max(h) as f32).min(1.0);
     let width = ((w as f32 * scale).round() as u32).max(1);
     let height = ((h as f32 * scale).round() as u32).max(1);
 
@@ -317,10 +339,10 @@ mod tests {
     }
 
     #[test]
-    fn high_rates_bound_the_frame_size() {
+    fn cpu_fallback_bounds_the_frame_size() {
         let image = RgbaImage::new(1920, 1080);
         for (fps, w, h) in [(15, 1024, 576), (30, 768, 432)] {
-            let frame = mirror_frame(&image, [0.0; 4], fps);
+            let frame = mirror_frame(&image, [0.0; 4], edge_limit(fps));
             assert_eq!(frame.len(), HEADER as usize + w * h * 4);
         }
     }
@@ -330,7 +352,7 @@ mod tests {
         let image = RgbaImage::from_fn(1440, 2560, |x, y| {
             Rgba([if x < 720 { 255 } else { 0 }, if y < 1280 { 255 } else { 0 }, 0, 255])
         });
-        let t = mirror_frame(&image, [0.5, 0.25, 0.5, 0.75], 10);
+        let t = mirror_frame(&image, [0.5, 0.25, 0.5, 0.75], MAX_EDGE);
         assert_eq!(&t[..2], &720u16.to_le_bytes());
         assert_eq!(&t[2..4], &1280u16.to_le_bytes());
         assert_eq!(&t[4..8], &0.5f32.to_le_bytes());
@@ -344,7 +366,7 @@ mod tests {
     #[test]
     fn mirror_frame_leaves_small_screens_alone() {
         let image = screen(|x, _| if x == 0 { [1, 2, 3] } else { [9, 9, 9] });
-        assert_eq!(&mirror_frame(&image, [0.0; 4], 10)[20..], image.as_raw().as_slice());
+        assert_eq!(&mirror_frame(&image, [0.0; 4], MAX_EDGE)[20..], image.as_raw().as_slice());
     }
 
     #[test]
@@ -357,7 +379,7 @@ mod tests {
         for _ in 0..30 {
             let Ok(image) = monitor.capture_image() else { return };
             size = image.dimensions();
-            mirror_frame(&image, [0.0; 4], 10);
+            mirror_frame(&image, [0.0; 4], MAX_EDGE);
         }
         let _ = writeln!(std::io::stderr(), "CAPTURE {size:?}: {:.1} fps", 30.0 / started.elapsed().as_secs_f32());
     }
@@ -369,7 +391,7 @@ mod tests {
         let image = RgbaImage::from_pixel(2560, 1440, Rgba([40, 90, 160, 255]));
         let started = Instant::now();
         for _ in 0..30 {
-            mirror_frame(&image, [0.0; 4], 10);
+            mirror_frame(&image, [0.0; 4], MAX_EDGE);
         }
         let _ = writeln!(std::io::stderr(), "SCALE 2560x1440: {:.1} ms", started.elapsed().as_secs_f32() * 1000.0 / 30.0);
     }

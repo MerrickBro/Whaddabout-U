@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod gpu;
 #[cfg(desktop)]
 mod ambient;
 #[cfg(desktop)]

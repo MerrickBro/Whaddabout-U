@@ -5283,6 +5283,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "ureq",
+ "windows",
  "xcap",
 ]
 
