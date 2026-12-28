@@ -12,7 +12,7 @@ use xcap::Monitor;
 const INTERVAL: Duration = Duration::from_millis(700);
 const TINT_INTERVAL: Duration = Duration::from_millis(120);
 const STALL: Duration = Duration::from_secs(1);
-const MAX_WAITING: u32 = 2;
+const MAX_WAITING: u32 = 1;
 pub const MAX_FPS: u32 = 30;
 const COLUMNS: u32 = 96;
 const BINS: usize = 12;
@@ -50,15 +50,62 @@ struct Bin {
     b: f32,
 }
 
+// Keep the transfer budget bounded as the requested capture rate rises.
+fn edge_limit(fps: u32) -> u32 {
+    match fps {
+        0..=10 => MAX_EDGE,
+        11..=15 => 1024,
+        _ => 768,
+    }
+}
+
+const GRID: usize = 48;
+const IDLE: Duration = Duration::from_millis(800);
+const IDLE_INTERVAL: Duration = Duration::from_millis(200);
+
+#[derive(Default)]
+struct Motion {
+    previous: Vec<[u8; 4]>,
+    changed: Option<Instant>,
+}
+
+impl Motion {
+    // Ignore the device's own animation. Even if a small change falls between
+    // probes, a full frame is still sent at least once per idle interval.
+    fn idle(&mut self, image: &RgbaImage, win: [f32; 4], now: Instant) -> bool {
+        let (w, h) = image.dimensions();
+        self.previous.resize(GRID * GRID, [0; 4]);
+        let mut moving = false;
+        for (i, last) in self.previous.iter_mut().enumerate() {
+            let x = (i % GRID) as f32 / GRID as f32;
+            let y = (i / GRID) as f32 / GRID as f32;
+            if x >= win[0] && x <= win[2] && y >= win[1] && y <= win[3] {
+                continue;
+            }
+            let pixel = image.get_pixel((x * w as f32) as u32, (y * h as f32) as u32).0;
+            moving |= pixel != *last;
+            *last = pixel;
+        }
+        if moving || self.changed.is_none() {
+            self.changed = Some(now);
+        }
+        now.duration_since(self.changed.unwrap()) >= IDLE
+    }
+}
+
 // -= Spawn =-
 pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
     thread::spawn(move || {
         let mut tinted: Option<Instant> = None;
         let mut sent = Instant::now();
+        let mut motion = Motion::default();
         loop {
             let started = Instant::now();
             let capture = state.lock().unwrap().clone();
             let mut interval = INTERVAL;
+            if capture.as_ref().is_none_or(|c| c.frames.is_none()) {
+                motion = Motion::default();
+            }
             if let Some(capture) = capture {
                 let frame_time = capture.frames.is_some().then(|| Duration::from_secs(1) / capture.fps.clamp(1, MAX_FPS));
                 let stuck = capture.waiting.load(Ordering::Relaxed) >= MAX_WAITING;
@@ -70,9 +117,9 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
                     capture.waiting.store(0, Ordering::Relaxed);
                 }
                 let tint = frame_time.is_none() || tinted.is_none_or(|at| at.elapsed() >= TINT_INTERVAL);
-                if let Some(sample) = sample(&app, capture, tint) {
+                if let Some((sample, idle)) = sample(&app, capture, tint, &mut motion) {
                     sent = Instant::now();
-                    interval = frame_time.unwrap_or(INTERVAL);
+                    interval = if idle { IDLE_INTERVAL } else { frame_time.unwrap_or(INTERVAL) };
                     if let Some(sample) = sample {
                         tinted = Some(started);
                         let _ = app.emit_to("main", "ambient", sample);
@@ -85,7 +132,7 @@ pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
 }
 
 // -= Sample =-
-fn sample(app: &AppHandle, capture: Capture, tint: bool) -> Option<Option<Sample>> {
+fn sample(app: &AppHandle, capture: Capture, tint: bool, motion: &mut Motion) -> Option<(Option<Sample>, bool)> {
     let span = capture.span;
     let window = app.get_webview_window("main")?;
     let pos = window.inner_position().ok()?;
@@ -106,6 +153,7 @@ fn sample(app: &AppHandle, capture: Capture, tint: bool) -> Option<Option<Sample
         (left + (span.1 * scale) as f32 - sx) / sw,
         (pos.y as f32 + size.height as f32 - sy) / sh,
     ];
+    let idle = capture.frames.is_some() && capture.fps > 5 && motion.idle(&image, win, Instant::now());
     if let Some(frames) = capture.frames {
         let page = [
             (pos.x as f32 - sx) / sw,
@@ -114,15 +162,17 @@ fn sample(app: &AppHandle, capture: Capture, tint: bool) -> Option<Option<Sample
             size.height as f32 / sh,
         ];
         capture.waiting.fetch_add(1, Ordering::Relaxed);
-        let _ = frames.send(Response::new(mirror_frame(&image, page)));
+        if frames.send(Response::new(mirror_frame(&image, page, capture.fps))).is_err() {
+            capture.waiting.store(0, Ordering::Relaxed);
+        }
     }
-    Some(if tint { analyze(&image, win) } else { None })
+    Some((if tint { analyze(&image, win) } else { None }, idle))
 }
 
 // -= Mirror Frame =-
-fn mirror_frame(image: &RgbaImage, page: [f32; 4]) -> Vec<u8> {
+fn mirror_frame(image: &RgbaImage, page: [f32; 4], fps: u32) -> Vec<u8> {
     let (w, h) = image.dimensions();
-    let scale = (MAX_EDGE as f32 / w.max(h) as f32).min(1.0);
+    let scale = (edge_limit(fps) as f32 / w.max(h) as f32).min(1.0);
     let width = ((w as f32 * scale).round() as u32).max(1);
     let height = ((h as f32 * scale).round() as u32).max(1);
 
@@ -255,11 +305,32 @@ mod tests {
     }
 
     #[test]
+    fn idle_ignores_device_and_wakes_on_desktop_change() {
+        let mut motion = Motion::default();
+        let mut image = screen(|_, _| [0; 3]);
+        let start = Instant::now();
+        assert!(!motion.idle(&image, WIN, start));
+        image.put_pixel(480, 180, Rgba([255; 4]));
+        assert!(motion.idle(&image, WIN, start + IDLE));
+        image.put_pixel(320, 180, Rgba([255; 4]));
+        assert!(!motion.idle(&image, WIN, start + IDLE + IDLE_INTERVAL));
+    }
+
+    #[test]
+    fn high_rates_bound_the_frame_size() {
+        let image = RgbaImage::new(1920, 1080);
+        for (fps, w, h) in [(15, 1024, 576), (30, 768, 432)] {
+            let frame = mirror_frame(&image, [0.0; 4], fps);
+            assert_eq!(frame.len(), HEADER as usize + w * h * 4);
+        }
+    }
+
+    #[test]
     fn mirror_frame_keeps_aspect_and_row_order() {
         let image = RgbaImage::from_fn(1440, 2560, |x, y| {
             Rgba([if x < 720 { 255 } else { 0 }, if y < 1280 { 255 } else { 0 }, 0, 255])
         });
-        let t = mirror_frame(&image, [0.5, 0.25, 0.5, 0.75]);
+        let t = mirror_frame(&image, [0.5, 0.25, 0.5, 0.75], 10);
         assert_eq!(&t[..2], &720u16.to_le_bytes());
         assert_eq!(&t[2..4], &1280u16.to_le_bytes());
         assert_eq!(&t[4..8], &0.5f32.to_le_bytes());
@@ -273,7 +344,7 @@ mod tests {
     #[test]
     fn mirror_frame_leaves_small_screens_alone() {
         let image = screen(|x, _| if x == 0 { [1, 2, 3] } else { [9, 9, 9] });
-        assert_eq!(&mirror_frame(&image, [0.0; 4])[20..], image.as_raw().as_slice());
+        assert_eq!(&mirror_frame(&image, [0.0; 4], 10)[20..], image.as_raw().as_slice());
     }
 
     #[test]
@@ -286,7 +357,7 @@ mod tests {
         for _ in 0..30 {
             let Ok(image) = monitor.capture_image() else { return };
             size = image.dimensions();
-            mirror_frame(&image, [0.0; 4]);
+            mirror_frame(&image, [0.0; 4], 10);
         }
         let _ = writeln!(std::io::stderr(), "CAPTURE {size:?}: {:.1} fps", 30.0 / started.elapsed().as_secs_f32());
     }
@@ -298,7 +369,7 @@ mod tests {
         let image = RgbaImage::from_pixel(2560, 1440, Rgba([40, 90, 160, 255]));
         let started = Instant::now();
         for _ in 0..30 {
-            mirror_frame(&image, [0.0; 4]);
+            mirror_frame(&image, [0.0; 4], 10);
         }
         let _ = writeln!(std::io::stderr(), "SCALE 2560x1440: {:.1} ms", started.elapsed().as_secs_f32() * 1000.0 / 30.0);
     }

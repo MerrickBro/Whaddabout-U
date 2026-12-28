@@ -461,6 +461,7 @@ async function main(): Promise<void> {
   // --== AMBIENT LIGHT ==--
   let sampling = '';
   let frames: Channel<ArrayBuffer> | null = null;
+  let framePending = false;
   const reflecting = () => drawer.visible && state.reflect && effectivePower() !== 'off';
   const ambientLevel = () => {
     const power = effectivePower();
@@ -477,11 +478,12 @@ async function main(): Promise<void> {
     if (!DESKTOP_APP) return;
     const channel = reflect ? new Channel<ArrayBuffer>() : null;
     frames = channel;
+    framePending = false;
     if (channel)
       channel.onmessage = (frame) => {
         if (frames !== channel) return;
         if (reflecting()) stage.reflection.show(frame);
-        void invoke('frame_shown').catch(() => {});
+        framePending = true;
       };
     void invoke('set_ambient', { enabled: want, frames, fps: state.mirror.fps, ...drawer.span(settingsPanel.visible) }).catch(() => {});
   };
@@ -556,6 +558,11 @@ async function main(): Promise<void> {
       ambient.update(dt, ambientLevel());
       if (controls) mobile?.setFace(controls.face);
       stage.render();
+      // Apply backpressure until WebGL has consumed the texture.
+      if (framePending) {
+        framePending = false;
+        void invoke('frame_shown').catch(() => {});
+      }
     }
     requestAnimationFrame(loop);
   };
