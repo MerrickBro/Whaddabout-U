@@ -1,7 +1,8 @@
 use serde::Serialize;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager};
 use xcap::image::RgbaImage;
@@ -9,7 +10,10 @@ use xcap::Monitor;
 
 // --== VARIABLES ==--
 const INTERVAL: Duration = Duration::from_millis(700);
-const MIRROR_INTERVAL: Duration = Duration::from_millis(120);
+const TINT_INTERVAL: Duration = Duration::from_millis(120);
+const STALL: Duration = Duration::from_secs(1);
+const MAX_WAITING: u32 = 2;
+pub const MAX_FPS: u32 = 30;
 const COLUMNS: u32 = 96;
 const BINS: usize = 12;
 const NEAR_WEIGHT: f32 = 8.0;
@@ -25,6 +29,8 @@ pub type Ambient = Mutex<Option<Capture>>;
 pub struct Capture {
     pub span: (f64, f64),
     pub frames: Option<Channel<Response>>,
+    pub fps: u32,
+    pub waiting: Arc<AtomicU32>,
 }
 
 #[derive(Serialize, Clone)]
@@ -46,24 +52,40 @@ struct Bin {
 
 // -= Spawn =-
 pub fn spawn(app: AppHandle, state: Arc<Ambient>) {
-    thread::spawn(move || loop {
-        let capture = state.lock().unwrap().clone();
-        let mut interval = INTERVAL;
-        if let Some(capture) = capture {
-            let reflecting = capture.frames.is_some();
-            if let Some(sample) = sample(&app, capture) {
-                let _ = app.emit_to("main", "ambient", sample);
-                if reflecting {
-                    interval = MIRROR_INTERVAL;
+    thread::spawn(move || {
+        let mut tinted: Option<Instant> = None;
+        let mut sent = Instant::now();
+        loop {
+            let started = Instant::now();
+            let capture = state.lock().unwrap().clone();
+            let mut interval = INTERVAL;
+            if let Some(capture) = capture {
+                let frame_time = capture.frames.is_some().then(|| Duration::from_secs(1) / capture.fps.clamp(1, MAX_FPS));
+                let stuck = capture.waiting.load(Ordering::Relaxed) >= MAX_WAITING;
+                if frame_time.is_some() && stuck && sent.elapsed() < STALL {
+                    thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+                if stuck {
+                    capture.waiting.store(0, Ordering::Relaxed);
+                }
+                let tint = frame_time.is_none() || tinted.is_none_or(|at| at.elapsed() >= TINT_INTERVAL);
+                if let Some(sample) = sample(&app, capture, tint) {
+                    sent = Instant::now();
+                    interval = frame_time.unwrap_or(INTERVAL);
+                    if let Some(sample) = sample {
+                        tinted = Some(started);
+                        let _ = app.emit_to("main", "ambient", sample);
+                    }
                 }
             }
+            thread::sleep(interval.saturating_sub(started.elapsed()).max(Duration::from_millis(2)));
         }
-        thread::sleep(interval);
     });
 }
 
 // -= Sample =-
-fn sample(app: &AppHandle, capture: Capture) -> Option<Sample> {
+fn sample(app: &AppHandle, capture: Capture, tint: bool) -> Option<Option<Sample>> {
     let span = capture.span;
     let window = app.get_webview_window("main")?;
     let pos = window.inner_position().ok()?;
@@ -91,9 +113,10 @@ fn sample(app: &AppHandle, capture: Capture) -> Option<Sample> {
             size.width as f32 / sw,
             size.height as f32 / sh,
         ];
+        capture.waiting.fetch_add(1, Ordering::Relaxed);
         let _ = frames.send(Response::new(mirror_frame(&image, page)));
     }
-    analyze(&image, win)
+    Some(if tint { analyze(&image, win) } else { None })
 }
 
 // -= Mirror Frame =-
@@ -111,20 +134,15 @@ fn mirror_frame(image: &RgbaImage, page: [f32; 4]) -> Vec<u8> {
         out.extend_from_slice(image.as_raw());
         return out;
     }
+    let pixels = image.as_raw();
+    let stride = w as usize * 4;
+    let at = |i: u32, d: u32, from: u32, to: u32| ((4 * i + d) * from / (4 * to)) as usize;
+    let columns: Vec<[usize; 2]> = (0..width).map(|x| [1, 3].map(|d| at(x, d, w, width) * 4)).collect();
     for y in 0..height {
-        for x in 0..width {
-            let mut sum = [0u16; 3];
-            for dy in [1, 3] {
-                let sy = (4 * y + dy) * h / (4 * height);
-                for dx in [1, 3] {
-                    let sx = (4 * x + dx) * w / (4 * width);
-                    for (total, channel) in sum.iter_mut().zip(image.get_pixel(sx, sy).0) {
-                        *total += channel as u16;
-                    }
-                }
-            }
-            out.extend(sum.map(|total| (total / 4) as u8));
-            out.push(255);
+        let [top, bottom] = [1, 3].map(|d| &pixels[at(y, d, h, height) * stride..][..stride]);
+        for &[a, b] in &columns {
+            let mix = |c: usize| ((top[a + c] as u16 + top[b + c] as u16 + bottom[a + c] as u16 + bottom[b + c] as u16) / 4) as u8;
+            out.extend_from_slice(&[mix(0), mix(1), mix(2), 255]);
         }
     }
     out
@@ -256,6 +274,33 @@ mod tests {
     fn mirror_frame_leaves_small_screens_alone() {
         let image = screen(|x, _| if x == 0 { [1, 2, 3] } else { [9, 9, 9] });
         assert_eq!(&mirror_frame(&image, [0.0; 4])[20..], image.as_raw().as_slice());
+    }
+
+    #[test]
+    #[ignore = "needs a desktop"]
+    fn capture_speed() {
+        use std::io::Write;
+        let Some(monitor) = Monitor::all().ok().and_then(|all| all.into_iter().next()) else { return };
+        let started = Instant::now();
+        let mut size = (0, 0);
+        for _ in 0..30 {
+            let Ok(image) = monitor.capture_image() else { return };
+            size = image.dimensions();
+            mirror_frame(&image, [0.0; 4]);
+        }
+        let _ = writeln!(std::io::stderr(), "CAPTURE {size:?}: {:.1} fps", 30.0 / started.elapsed().as_secs_f32());
+    }
+
+    #[test]
+    #[ignore = "timing"]
+    fn scale_speed() {
+        use std::io::Write;
+        let image = RgbaImage::from_pixel(2560, 1440, Rgba([40, 90, 160, 255]));
+        let started = Instant::now();
+        for _ in 0..30 {
+            mirror_frame(&image, [0.0; 4]);
+        }
+        let _ = writeln!(std::io::stderr(), "SCALE 2560x1440: {:.1} ms", started.elapsed().as_secs_f32() * 1000.0 / 30.0);
     }
 
     #[test]

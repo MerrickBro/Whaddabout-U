@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { DeviceModel, Part } from './model';
-import { POWER_ORDER, STATS, commit, state, type Bank } from './state';
+import { POWER_ORDER, STATS, commit, state, type Angle, type Bank } from './state';
 
 // --== VARIABLES ==--
 const DESKTOP_HOME = { yaw: -0.38, pitch: 0.16 };
@@ -27,13 +27,15 @@ export interface DeviceActions {
 }
 
 export interface ControlOptions {
-  home?: { yaw: number; pitch: number };
+  home?: Angle;
+  busy?(): boolean;
   snapFaces?: boolean;
   hint?(text: string): void;
 }
 
 export interface Controls {
   readonly face: number;
+  readonly angle: Angle;
   update(dt: number): void;
   home(): void;
   showFace(face: number): void;
@@ -49,7 +51,9 @@ export function attachControls(
   isActive: () => boolean,
   options: ControlOptions = {},
 ): Controls {
-  const HOME = options.home ?? DESKTOP_HOME;
+  const rest = () => options.home ?? state.motion.rest ?? DESKTOP_HOME;
+  const HOME = rest();
+  let still = 0;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const inverse = new THREE.Matrix4();
@@ -145,6 +149,7 @@ export function attachControls(
   }
 
   // --== EVENTS ==--
+  for (const type of ['pointerdown', 'pointermove', 'keydown']) window.addEventListener(type, () => (still = 0));
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
@@ -195,7 +200,7 @@ export function attachControls(
       const delta = view.yaw - (drag.startYaw ?? view.yaw);
       const step = Math.abs(delta) < SWIPE_MIN ? 0 : Math.sign(delta);
       view.vYaw = view.vPitch = 0;
-      view.target = { yaw: (start + step) * QUARTER, pitch: HOME.pitch };
+      view.target = { yaw: (start + step) * QUARTER, pitch: rest().pitch };
     }
     drag = null;
     canvas.style.cursor = 'grab';
@@ -220,17 +225,24 @@ export function attachControls(
   // -= Home =-
   function home(): void {
     view.vYaw = view.vPitch = 0;
-    view.target = { yaw: nearest(HOME.yaw), pitch: HOME.pitch };
+    const { yaw, pitch } = rest();
+    view.target = { yaw: nearest(yaw), pitch };
   }
 
   // -= Show Face =-
   function showFace(face: number): void {
     view.vYaw = view.vPitch = 0;
-    view.target = { yaw: nearest(-face * QUARTER), pitch: HOME.pitch };
+    view.target = { yaw: nearest(-face * QUARTER), pitch: rest().pitch };
   }
 
   // -= Update =-
   function update(dt: number): void {
+    const wait = options.home ? 0 : state.motion.returnAfter;
+    still = drag || options.busy?.() ? 0 : still + dt;
+    if (wait && still > wait) {
+      still = 0;
+      home();
+    }
     if (view.target) {
       const k = 1 - Math.exp(-8 * dt);
       view.yaw += (view.target.yaw - view.yaw) * k;
@@ -249,6 +261,9 @@ export function attachControls(
   return {
     get face() {
       return (((Math.round(-view.yaw / QUARTER)) % 4) + 4) % 4;
+    },
+    get angle() {
+      return { yaw: view.yaw - 2 * Math.PI * Math.round(view.yaw / (2 * Math.PI)), pitch: view.pitch };
     },
     update,
     home,
