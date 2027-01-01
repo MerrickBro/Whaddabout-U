@@ -1,7 +1,7 @@
 /* --== VARIABLES ==-- */
 :root {
-  --tab-w: 16px;
-  --tab-h: 56px;
+  --tab-w: 20px;
+  --tab-h: 64px;
   --stage-w: 360px;
   --stage-h: 500px;
   --slide-ms: 420ms;
@@ -10,7 +10,6 @@
   --panel: #292929;
   --line: #f0f0f0;
   --accent: #ccff99;
-  --unread: #ff9a2e;
   --free-bg: #161616;
 }
 
@@ -27,6 +26,7 @@ body {
 }
 
 #app {
+  --edge: 1;
   position: fixed;
   right: 0;
   bottom: 0;
@@ -40,18 +40,30 @@ body {
   bottom: 0;
   width: var(--stage-w);
   height: var(--stage-h);
+  pointer-events: none;
+}
+
+/* Docked, let the canvas pass behind the tab all the way to the screen edge. */
+.free #stage,
+.mobile #stage {
   overflow: hidden;
   overflow: clip;
-  pointer-events: none;
 }
 
 #scene {
   display: block;
   width: 100%;
   height: 100%;
-  transform: translateX(100%);
-  transition: transform var(--slide-ms) cubic-bezier(0.22, 0.9, 0.24, 1);
+  transform: translateX(calc((100% + var(--tab-w)) * var(--edge)));
   touch-action: none;
+}
+
+#app.sliding #scene {
+  transition: transform calc(var(--slide-ms) * 0.65) cubic-bezier(0.44, 0, 0.76, 0.45);
+}
+
+#app.open.sliding #scene {
+  transition: transform var(--slide-ms) cubic-bezier(0.2, 0.84, 0.26, 1.09);
 }
 
 #app.open #stage {
@@ -67,33 +79,57 @@ body {
   position: absolute;
   right: 0;
   bottom: var(--tab-bottom);
+  box-sizing: border-box;
   width: var(--tab-w);
   height: var(--tab-h);
+  appearance: none;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--line) 38%, transparent);
   border-right: none;
-  border-radius: 0;
-  background: var(--body);
+  border-radius: 8px 0 0 8px;
+  background:
+    linear-gradient(115deg, #ffffff1f, transparent 45%),
+    linear-gradient(90deg, #ffffff0d, transparent 25%, #0003),
+    var(--body);
+  box-shadow: inset 0 1px 0 #ffffff1a, inset 0 -1px 0 #0008, 0 2px 6px #0004;
   cursor: pointer;
   touch-action: none;
   display: grid;
   place-items: center;
-  transition: background 120ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+#tab::before,
+#tab::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  border-radius: 2px;
 }
 
 #tab::before {
-  content: '';
-  position: absolute;
-  top: 4px;
-  left: 3px;
-  right: 2px;
+  top: 9px;
   height: 3px;
   background: var(--led, var(--accent));
-  outline: 1px solid var(--panel);
+  box-shadow: 0 0 0 1px #0008, 0 0 6px color-mix(in srgb, var(--led) 55%, transparent);
+}
+
+#tab::after {
+  bottom: 11px;
+  height: 1px;
+  color: color-mix(in srgb, var(--line) 36%, transparent);
+  background: currentColor;
+  box-shadow: 0 -3px, 0 3px;
 }
 
 #tab:hover {
-  background: var(--panel);
+  background-color: var(--panel);
+  border-color: color-mix(in srgb, var(--line) 68%, transparent);
+}
+
+#tab:active {
+  background-color: #080808;
+  cursor: grabbing;
 }
 
 #tab:focus-visible {
@@ -102,31 +138,31 @@ body {
 }
 
 #tab svg {
-  width: 8px;
+  width: 12px;
   height: 16px;
   fill: none;
   stroke: var(--line);
-  stroke-width: 2;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform var(--slide-ms) ease;
+  transition: transform min(var(--slide-ms), 260ms) cubic-bezier(0.22, 0.9, 0.24, 1);
 }
 
 #app.open #tab svg {
-  transform: scaleX(-1);
+  transform: rotate(180deg);
 }
 
-#app.unread #tab {
-  animation: nudge 1.6s ease-in-out infinite;
+#app.unread #tab::before {
+  box-shadow: 0 0 8px 1px var(--led);
+  animation: pulse 1.8s ease-in-out infinite;
 }
 
 #app.unread #tab svg {
   stroke: var(--led);
 }
 
-@keyframes nudge {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 154, 46, 0); }
-  50% { box-shadow: 0 0 10px 1px rgba(255, 154, 46, 0.55); }
+@keyframes pulse {
+  50% { opacity: 0.55; }
 }
 
 /* --== FREE WINDOW ==-- */
@@ -262,6 +298,7 @@ body {
 
 /* --== LEFT EDGE ==-- */
 #app.left {
+  --edge: -1;
   left: 0;
   right: auto;
 }
@@ -273,24 +310,7 @@ body {
 #app.left #tab {
   right: auto;
   left: 0;
-  border-right: 1px solid var(--line);
-  border-left: none;
-}
-
-#app.left #scene {
-  transform: translateX(-100%);
-}
-
-#app.left.open #scene {
-  transform: translateX(0);
-}
-
-#app.left #tab svg {
   transform: scaleX(-1);
-}
-
-#app.left.open #tab svg {
-  transform: none;
 }
 
 .free #app.left #stage {
@@ -656,7 +676,7 @@ body {
   pointer-events: auto;
   visibility: hidden;
   transform: translateX(100%);
-  transition: transform 200ms ease-in, visibility 0s 200ms;
+  transition: transform 200ms cubic-bezier(0.44, 0, 0.76, 0.45), visibility 0s 200ms;
 }
 
 #app.left .pop:not(.shown) {
@@ -677,7 +697,7 @@ body {
 .pop-dock .pop.shown {
   visibility: visible;
   transform: none;
-  transition: transform 300ms cubic-bezier(0.22, 0.9, 0.24, 1);
+  transition: transform 300ms cubic-bezier(0.2, 0.84, 0.26, 1);
 }
 
 .pop h2 {
@@ -935,8 +955,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pop-dock *,
-  .pop-dock .pop.shown {
+  #app.sliding #scene,
+  #app.open.sliding #scene,
+  #tab,
+  #tab svg,
+  #app.unread #tab::before,
+  #app .pop-dock *,
+  #app .pop-dock input.switch::before {
     transition: none;
     animation: none;
   }

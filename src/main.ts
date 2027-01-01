@@ -156,17 +156,9 @@ async function main(): Promise<void> {
   const showPanel = async (open: () => void) => {
     closePanels();
     if (!drawer.open) await drawer.toggle();
-    open();
+    if (drawer.open) open();
   };
-  const showSettings = async (desktop: boolean) => {
-    closePanels();
-    if (!drawer.open) {
-      await drawer.toggle();
-      await new Promise((r) => setTimeout(r, drawer.slideMs));
-      if (!drawer.open) return;
-    }
-    openSettings(settingsPanel, settingsActions, desktop);
-  };
+  const showSettings = (desktop: boolean) => showPanel(() => openSettings(settingsPanel, settingsActions, desktop));
   let lastKeyEdit = 0;
   let claiming = false;
   const saveKeys = () => {

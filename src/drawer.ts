@@ -6,7 +6,7 @@ import type { Side, Slide } from './device/state';
 export const DEVICE_SCREEN_RATIO = 0.48;
 export const DEVICE_FILL = 0.8;
 
-const TAB = { w: 16, h: 56 };
+const TAB = { w: 20, h: 64 };
 const TAB_RAISE = 0.3;
 const DEFAULT_LIFT = 12;
 const DRAG_THRESHOLD = 6;
@@ -30,7 +30,6 @@ export interface Fit {
 export interface Drawer {
   readonly open: boolean;
   readonly visible: boolean;
-  readonly slideMs: number;
   fit(next: Fit): void;
   toggle(): Promise<void>;
   collapse(): Promise<void>;
@@ -48,7 +47,6 @@ interface Screen {
 type HitTest = (clientX: number, clientY: number) => boolean;
 
 // -= Helpers =-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -94,7 +92,7 @@ function freeDrawer(app: HTMLElement, mobile: boolean): Drawer {
   document.documentElement.classList.add(mobile ? 'mobile' : 'free');
   app.classList.add('open');
   if (isTauri()) void getCurrentWindow().show().catch(() => {});
-  return { open: true, visible: true, slideMs: 0, fit: () => {}, toggle: async () => {}, collapse: async () => {}, span: () => ({ x: 0, w: window.innerWidth }) };
+  return { open: true, visible: true, fit: () => {}, toggle: async () => {}, collapse: async () => {}, span: () => ({ x: 0, w: window.innerWidth }) };
 }
 
 // -= Create =-
@@ -109,9 +107,10 @@ export async function createDrawer(
 ): Promise<Drawer> {
   if (mode !== 'docked') return freeDrawer(app, mode === 'mobile');
   const root = document.documentElement.style;
+  const scene = app.querySelector('#scene')!;
   let open = false;
   let visible = false;
-  let busy = false;
+  let moveId = 0;
 
   // -= Layout =-
   const screen = await readScreen();
@@ -191,28 +190,30 @@ export async function createDrawer(
     return open && hitsDevice(x, y);
   };
 
-  // -= Toggle =-
-  async function toggle(): Promise<void> {
-    if (busy) return;
-    if (open) return collapse();
-    visible = true;
-    await nextFrame();
-    app.classList.add('open');
-    tab.setAttribute('aria-label', 'Collapse device');
-    open = true;
+  // -= Slide =-
+  async function setOpen(next: boolean): Promise<void> {
+    if (open === next) return;
+    const id = ++moveId;
+    open = next;
+    if (!visible) {
+      visible = true;
+      await nextFrame(); // Render the first WebGL frame before revealing it.
+      if (id !== moveId) return;
+    }
+    app.classList.add('sliding');
+    app.classList.toggle('open', open);
+    tab.setAttribute('aria-expanded', String(open));
+    tab.setAttribute('aria-label', open ? 'Collapse device' : 'Open device');
+
+    // A reversal cancels the previous transition. Only the latest move can stop rendering.
+    await Promise.allSettled(scene.getAnimations().map((animation) => animation.finished));
+    if (id !== moveId) return;
+    app.classList.remove('sliding');
+    visible = open;
   }
 
-  // -= Collapse =-
-  async function collapse(): Promise<void> {
-    if (!open || busy) return;
-    busy = true;
-    open = false;
-    app.classList.remove('open');
-    tab.setAttribute('aria-label', 'Open device');
-    await wait(slideMs);
-    visible = false;
-    busy = false;
-  }
+  const toggle = () => setOpen(!open);
+  const collapse = () => setOpen(false);
 
   // --== TAB DRAG ==--
   const sideAt = (e: PointerEvent): Side => {
@@ -274,9 +275,6 @@ export async function createDrawer(
     },
     get visible() {
       return visible;
-    },
-    get slideMs() {
-      return slideMs;
     },
     fit,
     toggle,
