@@ -214,6 +214,7 @@ export function attachControls(
 
   window.addEventListener('keydown', (e) => {
     if (!isActive() || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (e.key === 'Enter' || e.key === 's' || e.key === 'S') actions.send();
     if (e.key === 'r' || e.key === 'R') actions.receive();
     if (e.key === 'Home' || e.key === '0') home();
